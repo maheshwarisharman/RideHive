@@ -243,14 +243,6 @@ export default function HomeScreen() {
             />
           </Card>
         </View>
-
-        {/* Link to hidden dev showcase */}
-        <TouchableOpacity
-          style={styles.devLink}
-          onPress={() => router.push('/dev-showcase')}
-        >
-          <Text style={styles.devLinkText}>View Design System Showcase →</Text>
-        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -413,14 +405,5 @@ const styles = StyleSheet.create({
   listCard: {
     padding: 0,
     overflow: 'hidden',
-  },
-  devLink: {
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-  },
-  devLinkText: {
-    ...typography.caption,
-    color: colors.info,
-    fontWeight: '600',
   },
 });

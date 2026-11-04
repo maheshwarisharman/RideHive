@@ -19,7 +19,6 @@ import {
   Shield,
   LogOut,
   Trash2,
-  Code2,
   X,
   PhoneCall,
   UserCheck,
@@ -260,20 +259,6 @@ export default function AccountScreen() {
               leading={<Shield size={20} color={colors.textSecondary} />}
               showChevron
               onPress={() => setSafetyModalVisible(true)}
-            />
-          </Card>
-        </View>
-
-        {/* Developer Sandbox Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Developer Tools</Text>
-          <Card style={styles.cardGroup} variant="outlined">
-            <ListRow
-              title="Design System Showcase"
-              subtitle="Inspect all UI tokens, primitives & states"
-              leading={<Code2 size={20} color={colors.info} />}
-              showChevron
-              onPress={() => router.push('/dev-showcase')}
             />
           </Card>
         </View>
