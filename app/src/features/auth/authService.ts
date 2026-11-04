@@ -115,6 +115,9 @@ export const authService = {
           id: (profile as any).id,
           fullName: (profile as any).full_name,
           avatarUrl: (profile as any).avatar_url,
+          branch: (profile as any).branch || null,
+          batch: (profile as any).batch || null,
+          privacyMode: (profile as any).privacy_mode || 'cohort',
           rideCount: (profile as any).ride_count || 0,
           ratingAvg: Number((profile as any).rating_avg) || 5.0,
           ratingCount: (profile as any).rating_count || 0,
@@ -132,6 +135,7 @@ export const authService = {
         const mappedPrivate: PrivateProfileData = {
           phone: (privateProfile as any).phone,
           upiId: (privateProfile as any).upi_id,
+          sharePhone: !!(privateProfile as any).share_phone,
           lateCancellations: (privateProfile as any).late_cancellations || 0,
         };
         useAuthStore.getState().setPrivateProfile(mappedPrivate);
@@ -149,13 +153,20 @@ export const authService = {
     fullName: string,
     avatarUrl?: string | null,
     phone?: string | null,
-    upiId?: string | null
+    upiId?: string | null,
+    branch?: string | null,
+    batch?: number | null,
+    privacyMode: 'cohort' | 'masked' | 'full' = 'cohort',
+    sharePhone: boolean = false
   ): Promise<{ error: Error | null }> {
     try {
       const { error: profileError } = await (supabase.from('profiles') as any).upsert({
         id: userId,
         full_name: fullName.trim(),
         avatar_url: avatarUrl || null,
+        branch: branch?.trim() || null,
+        batch: batch || null,
+        privacy_mode: privacyMode,
         updated_at: new Date().toISOString(),
       });
 
@@ -165,6 +176,7 @@ export const authService = {
         user_id: userId,
         phone: phone ? phone.trim() : null,
         upi_id: upiId ? upiId.trim() : null,
+        share_phone: sharePhone,
         updated_at: new Date().toISOString(),
       });
 

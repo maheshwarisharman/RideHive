@@ -48,6 +48,9 @@ export const onboardingStepOneSchema = z.object({
     .min(2, 'Name must be at least 2 characters.')
     .max(50, 'Name cannot exceed 50 characters.'),
   avatarUrl: z.string().optional().nullable(),
+  branch: z.string().trim().optional().nullable(),
+  batch: z.coerce.number().int().min(2020).max(2035).optional().nullable(),
+  privacyMode: z.enum(['cohort', 'masked', 'full']).default('cohort').optional(),
 });
 
 export type OnboardingStepOneData = z.infer<typeof onboardingStepOneSchema>;
@@ -67,6 +70,7 @@ export const onboardingStepTwoSchema = z.object({
     .refine((val) => !val || /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(val), {
       message: 'Please enter a valid UPI ID (e.g. username@okhdfcbank).',
     }),
+  sharePhone: z.boolean().default(false).optional(),
 });
 
 export type OnboardingStepTwoData = z.infer<typeof onboardingStepTwoSchema>;

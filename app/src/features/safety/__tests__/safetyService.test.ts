@@ -125,6 +125,36 @@ describe('safetyService', () => {
       const res = await safetyService.updateCoordinationDetails({
         upiId: 'test@upi',
         phone: '+919999988888',
+        sharePhone: true,
+      });
+
+      expect(supabase.from).toHaveBeenCalledWith('profiles');
+      expect(supabase.from).toHaveBeenCalledWith('profile_private');
+      expect(res.success).toBe(true);
+    });
+  });
+
+  describe('updatePrivacySettings', () => {
+    it('updates branch, batch, and privacy_mode in profiles, and share_phone in profile_private', async () => {
+      (supabase.auth.getUser as jest.Mock) = jest.fn().mockResolvedValue({
+        data: { user: { id: 'user-1' } },
+        error: null,
+      });
+
+      const profileUpdateMock = jest.fn().mockReturnValue({
+        eq: jest.fn().mockResolvedValueOnce({ error: null }),
+      });
+      const privateUpsertMock = jest.fn().mockResolvedValueOnce({ error: null });
+
+      (supabase.from as jest.Mock)
+        .mockReturnValueOnce({ update: profileUpdateMock })
+        .mockReturnValueOnce({ upsert: privateUpsertMock });
+
+      const res = await safetyService.updatePrivacySettings({
+        branch: 'CSE',
+        batch: 2026,
+        privacyMode: 'cohort',
+        sharePhone: false,
       });
 
       expect(supabase.from).toHaveBeenCalledWith('profiles');

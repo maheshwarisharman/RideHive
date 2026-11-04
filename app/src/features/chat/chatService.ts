@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { getDisplayName } from '../../lib/privacy';
 
 export interface ChatMessage {
   id: string;
@@ -27,7 +28,7 @@ export const chatService = {
           body,
           kind,
           created_at,
-          sender:profiles!pool_messages_sender_id_fkey(full_name, avatar_url)
+          sender:profiles!pool_messages_sender_id_fkey(full_name, avatar_url, branch, batch, privacy_mode)
         `)
         .eq('pool_id', poolId)
         .order('created_at', { ascending: true });
@@ -36,16 +37,28 @@ export const chatService = {
         return [];
       }
 
-      return data.map((row: any) => ({
-        id: row.id,
-        poolId: row.pool_id,
-        senderId: row.sender_id,
-        senderName: row.sender?.full_name || (row.kind === 'system' ? 'System' : 'Unknown'),
-        senderAvatarUrl: row.sender?.avatar_url || null,
-        body: row.body,
-        kind: row.kind as 'user' | 'system',
-        createdAt: row.created_at,
-      }));
+      return data.map((row: any) => {
+        let senderName = row.kind === 'system' ? 'System' : 'Unknown';
+        if (row.sender) {
+          senderName = getDisplayName({
+            fullName: row.sender.full_name,
+            branch: row.sender.branch,
+            batch: row.sender.batch,
+            privacyMode: row.sender.privacy_mode === 'cohort' ? 'masked' : (row.sender.privacy_mode || 'full'),
+          });
+        }
+
+        return {
+          id: row.id,
+          poolId: row.pool_id,
+          senderId: row.sender_id,
+          senderName,
+          senderAvatarUrl: row.sender?.avatar_url || null,
+          body: row.body,
+          kind: row.kind as 'user' | 'system',
+          createdAt: row.created_at,
+        };
+      });
     } catch {
       return [];
     }
@@ -135,12 +148,17 @@ export const chatService = {
           if (row.sender_id) {
             try {
               const { data: profile } = await (supabase.from('profiles') as any)
-                .select('full_name, avatar_url')
+                .select('full_name, avatar_url, branch, batch, privacy_mode')
                 .eq('id', row.sender_id)
                 .single();
 
               if (profile) {
-                senderName = profile.full_name;
+                senderName = getDisplayName({
+                  fullName: profile.full_name,
+                  branch: profile.branch,
+                  batch: profile.batch,
+                  privacyMode: profile.privacy_mode === 'cohort' ? 'masked' : (profile.privacy_mode || 'full'),
+                });
                 senderAvatarUrl = profile.avatar_url;
               }
             } catch {

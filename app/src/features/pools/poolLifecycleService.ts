@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { getDisplayName } from '../../lib/privacy';
 
 export interface PoolMemberInfo {
   id: string;
@@ -54,7 +55,7 @@ export const poolLifecycleService = {
       const { data: pool, error } = await (supabase.from('pools') as any)
         .select(`
           *,
-          host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg)
+          host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
         `)
         .eq('id', poolId)
         .single();
@@ -68,22 +69,49 @@ export const poolLifecycleService = {
           user_id,
           role,
           status,
-          user:profiles!pool_members_user_id_fkey(full_name, avatar_url)
+          user:profiles!pool_members_user_id_fkey(full_name, avatar_url, branch, batch, privacy_mode)
         `)
         .eq('pool_id', poolId)
         .in('status', ['confirmed', 'pending']);
 
-      const members: PoolMemberInfo[] = (membersData || []).map((m: any) => ({
-        id: m.id,
-        userId: m.user_id,
-        role: m.role,
-        status: m.status,
-        name: m.user?.full_name || 'Rider',
-        avatarUrl: m.user?.avatar_url,
-      }));
+      // Check current user's role before mapping progressive identity
+      const isConfirmedViewer = (membersData || []).some(
+        (m: any) => m.user_id === currentUserId && m.status === 'confirmed'
+      ) || pool.host_id === currentUserId;
 
-      // Check current user's role
+      const members: PoolMemberInfo[] = (membersData || []).map((m: any) => {
+        const u = m.user;
+        const displayName = getDisplayName(
+          {
+            fullName: u?.full_name,
+            branch: u?.branch,
+            batch: u?.batch,
+            privacyMode: u?.privacy_mode,
+          },
+          isConfirmedViewer && (!u?.privacy_mode || u?.privacy_mode === 'cohort') ? 'masked' : undefined
+        );
+
+        return {
+          id: m.id,
+          userId: m.user_id,
+          role: m.role,
+          status: m.status,
+          name: displayName,
+          avatarUrl: u?.privacy_mode === 'cohort' && !isConfirmedViewer ? null : u?.avatar_url,
+        };
+      });
+
       const myMembership = currentUserId ? members.find((m) => m.userId === currentUserId) : null;
+
+      const hostDisplayName = getDisplayName(
+        {
+          fullName: pool.host?.full_name,
+          branch: pool.host?.branch,
+          batch: pool.host?.batch,
+          privacyMode: pool.host?.privacy_mode,
+        },
+        isConfirmedViewer && (!pool.host?.privacy_mode || pool.host?.privacy_mode === 'cohort') ? 'masked' : undefined
+      );
 
       // Extract coordinates from PostGIS geography or stored lat/lng
       let originLat = configCampusDefault(0);
@@ -99,8 +127,8 @@ export const poolLifecycleService = {
       return {
         id: pool.id,
         hostId: pool.host_id,
-        hostName: pool.host?.full_name || 'Host',
-        hostAvatarUrl: pool.host?.avatar_url,
+        hostName: hostDisplayName || 'Host',
+        hostAvatarUrl: pool.host?.privacy_mode === 'cohort' && !isConfirmedViewer ? null : pool.host?.avatar_url,
         hostRatingAvg: Number(pool.host?.rating_avg) || 5.0,
         originName: pool.origin_name,
         originLat,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, ViewStyle } from 'react-native';
 import { colors, radii, typography } from '../../theme/tokens';
+import { getAvatarInitials } from '../../lib/privacy';
 
 export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -34,13 +35,8 @@ export const Avatar: React.FC<AvatarProps> = ({
   const dimension = sizeMap[size];
   const fontSize = fontSizeMap[size];
 
-  // Extract initials
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || '?';
+  // Extract initials cleanly for names or academic cohorts
+  const initials = getAvatarInitials(name);
 
   if (avatarUrl) {
     return (

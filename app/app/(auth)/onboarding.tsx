@@ -6,18 +6,24 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  TouchableOpacity,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { User, Phone, CreditCard, Shield, ArrowRight } from 'lucide-react-native';
-import { Button, TextField, Toast, Avatar, ScreenHeader } from '../../src/components/ui';
+import { User, Phone, CreditCard, Shield, Lock, Eye, GraduationCap } from 'lucide-react-native';
+import { Button, TextField, Toast, Avatar, ScreenHeader, Card, SegmentedControl } from '../../src/components/ui';
 import { authService } from '../../src/features/auth/authService';
 import { useAuthStore } from '../../src/features/auth/authStore';
 import {
   onboardingStepOneSchema,
   onboardingStepTwoSchema,
 } from '../../src/features/auth/authSchemas';
+import { getDisplayName, formatCohort, PrivacyMode } from '../../src/lib/privacy';
 import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+
+const BRANCH_OPTIONS = ['CSE', 'ECE', 'ME', 'BBA', 'MBA', 'Law'];
+const BATCH_OPTIONS = [2024, 2025, 2026, 2027, 2028];
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -27,19 +33,35 @@ export default function OnboardingScreen() {
   // Step 1 state
   const [fullName, setFullName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
+  const [branch, setBranch] = useState<string>('CSE');
+  const [batch, setBatch] = useState<number>(2026);
+  const [privacyMode, setPrivacyMode] = useState<PrivacyMode>('cohort');
 
   // Step 2 state
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [sharePhone, setSharePhone] = useState(false);
   const [upiId, setUpiId] = useState('');
   const [upiError, setUpiError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const previewName = getDisplayName({
+    fullName,
+    branch,
+    batch,
+    privacyMode,
+  });
+
   const handleStepOneNext = () => {
     setNameError(null);
-    const result = onboardingStepOneSchema.safeParse({ fullName });
+    const result = onboardingStepOneSchema.safeParse({
+      fullName,
+      branch,
+      batch,
+      privacyMode,
+    });
     if (!result.success) {
       setNameError(result.error.issues[0]?.message || 'Please enter a valid name.');
       return;
@@ -52,7 +74,7 @@ export default function OnboardingScreen() {
     setUpiError(null);
     setToastMessage(null);
 
-    const result = onboardingStepTwoSchema.safeParse({ phone, upiId });
+    const result = onboardingStepTwoSchema.safeParse({ phone, upiId, sharePhone });
     if (!result.success) {
       for (const issue of result.error.issues) {
         if (issue.path.includes('phone')) setPhoneError(issue.message);
@@ -72,7 +94,11 @@ export default function OnboardingScreen() {
       fullName,
       null,
       phone || null,
-      upiId || null
+      upiId || null,
+      branch,
+      batch,
+      privacyMode,
+      sharePhone
     );
     setLoading(false);
 
@@ -104,18 +130,35 @@ export default function OnboardingScreen() {
           {step === 1 ? (
             <View>
               <View style={styles.header}>
-                <Text style={styles.title}>What's your name?</Text>
+                <Text style={styles.title}>Identity & Privacy</Text>
                 <Text style={styles.subtitle}>
-                  Co-riders will see this name on pools you create or join.
+                  Choose how your name and academic cohort appear to other riders across BMU.
                 </Text>
               </View>
 
-              <View style={styles.avatarPreview}>
-                <Avatar name={fullName || 'Student'} size="xl" />
-              </View>
+              {/* Live Privacy Preview */}
+              <Card variant="outlined" style={styles.previewCard}>
+                <View style={styles.previewHeader}>
+                  <Shield size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                  <Text style={styles.previewLabel}>Public Identity Preview</Text>
+                </View>
+                <View style={styles.previewBody}>
+                  <Avatar name={previewName} size="md" />
+                  <View style={styles.previewTextContainer}>
+                    <Text style={styles.previewDisplayName}>{previewName}</Text>
+                    <Text style={styles.previewSubtext}>
+                      {privacyMode === 'cohort'
+                        ? 'Your legal name is hidden. Searchers see your cohort only.'
+                        : privacyMode === 'masked'
+                        ? 'Your first name and branch initial are visible.'
+                        : 'Your full legal name is visible to all students.'}
+                    </Text>
+                  </View>
+                </View>
+              </Card>
 
               <TextField
-                label="Full Name"
+                label="Full Name (Legal)"
                 placeholder="e.g. Sharman Maheshwari"
                 value={fullName}
                 onChangeText={(val) => {
@@ -124,8 +167,58 @@ export default function OnboardingScreen() {
                 }}
                 error={nameError || undefined}
                 leadingIcon={<User size={18} color={colors.textSecondary} />}
-                autoFocus
+                helperText="Stored securely in your private account"
               />
+
+              {/* Branch Selector */}
+              <View style={styles.sectionField}>
+                <Text style={styles.fieldLabel}>Branch / Department</Text>
+                <View style={styles.chipsRow}>
+                  {BRANCH_OPTIONS.map((opt) => (
+                    <TouchableOpacity
+                      key={opt}
+                      onPress={() => setBranch(opt)}
+                      style={[styles.chip, branch === opt && styles.chipSelected]}
+                    >
+                      <Text style={[styles.chipText, branch === opt && styles.chipTextSelected]}>
+                        {opt}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Batch Year Selector */}
+              <View style={styles.sectionField}>
+                <Text style={styles.fieldLabel}>Graduation Batch</Text>
+                <View style={styles.chipsRow}>
+                  {BATCH_OPTIONS.map((yr) => (
+                    <TouchableOpacity
+                      key={yr}
+                      onPress={() => setBatch(yr)}
+                      style={[styles.chip, batch === yr && styles.chipSelected]}
+                    >
+                      <Text style={[styles.chipText, batch === yr && styles.chipTextSelected]}>
+                        '{String(yr).slice(-2)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Privacy Display Mode Selector */}
+              <View style={styles.sectionField}>
+                <Text style={styles.fieldLabel}>Privacy Display Mode</Text>
+                <SegmentedControl
+                  options={[
+                    { value: 'cohort', label: 'Cohort Only' },
+                    { value: 'masked', label: 'Masked' },
+                    { value: 'full', label: 'Full Name' },
+                  ]}
+                  value={privacyMode}
+                  onChange={(val) => setPrivacyMode(val as PrivacyMode)}
+                />
+              </View>
 
               <Button
                 title="Continue"
@@ -138,15 +231,14 @@ export default function OnboardingScreen() {
               <View style={styles.header}>
                 <Text style={styles.title}>Contact & Fare details</Text>
                 <Text style={styles.subtitle}>
-                  Used for coordination and settling cab split amounts outside the app.
+                  Configure private coordination preferences and UPI fare settlements.
                 </Text>
               </View>
 
               <View style={styles.privacyNote}>
                 <Shield size={20} color={colors.textPrimary} style={styles.privacyIcon} />
                 <Text style={styles.privacyText}>
-                  Your phone and UPI ID are private. They are shared{' '}
-                  <Text style={styles.boldText}>only with confirmed members of a pool you are in</Text>.
+                  Your contact details are never public. Confirmed pool riders can coordinate via in-app group chat by default.
                 </Text>
               </View>
 
@@ -161,8 +253,30 @@ export default function OnboardingScreen() {
                 }}
                 error={phoneError || undefined}
                 leadingIcon={<Phone size={18} color={colors.textSecondary} />}
-                helperText="For pickup calls and WhatsApp coordination"
+                helperText="Stored securely in your private profile"
               />
+
+              {/* Phone Visibility Shield Toggle */}
+              {phone.length > 0 && (
+                <Card variant="outlined" style={styles.phonePrivacyCard}>
+                  <View style={styles.toggleRow}>
+                    <View style={styles.toggleTextGroup}>
+                      <Text style={styles.toggleTitle}>Share Phone with Confirmed Co-Riders</Text>
+                      <Text style={styles.toggleSubtitle}>
+                        {sharePhone
+                          ? 'Phone number visible to confirmed pool riders for urgent calls.'
+                          : 'Phone hidden. Coordination takes place exclusively via in-app pool chat.'}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={sharePhone}
+                      onValueChange={setSharePhone}
+                      trackColor={{ false: colors.border, true: colors.textPrimary }}
+                      thumbColor={colors.surface}
+                    />
+                  </View>
+                </Card>
+              )}
 
               <TextField
                 label="UPI ID (Optional)"
@@ -176,7 +290,7 @@ export default function OnboardingScreen() {
                 }}
                 error={upiError || undefined}
                 leadingIcon={<CreditCard size={18} color={colors.textSecondary} />}
-                helperText="Enables riders to pay you directly via UPI when you host"
+                helperText="Privacy Tip: Prefer bank handles (name@oksbi) over phone-based VPAs (98765...@paytm) to protect your number."
               />
 
               <Button
@@ -212,7 +326,7 @@ const styles = StyleSheet.create({
   },
   header: {
     marginTop: spacing.md,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   title: {
     ...typography.display,
@@ -223,12 +337,77 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textSecondary,
   },
-  avatarPreview: {
+  previewCard: {
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+    backgroundColor: colors.surface,
+  },
+  previewHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.xl,
+    marginBottom: spacing.sm,
+  },
+  previewLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  previewBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  previewTextContainer: {
+    marginLeft: spacing.md,
+    flex: 1,
+  },
+  previewDisplayName: {
+    ...typography.bodyMedium,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  previewSubtext: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  sectionField: {
+    marginBottom: spacing.lg,
+  },
+  fieldLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  chip: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipSelected: {
+    backgroundColor: colors.textPrimary,
+    borderColor: colors.textPrimary,
+  },
+  chipText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  chipTextSelected: {
+    color: colors.background,
   },
   actionBtn: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
   },
   toast: {
     marginBottom: spacing.lg,
@@ -241,7 +420,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   privacyIcon: {
     marginRight: spacing.sm,
@@ -252,8 +431,27 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     flex: 1,
   },
-  boldText: {
-    color: colors.textPrimary,
+  phonePrivacyCard: {
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  toggleTextGroup: {
+    flex: 1,
+    marginRight: spacing.md,
+  },
+  toggleTitle: {
+    ...typography.bodyMedium,
     fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  toggleSubtitle: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
 });

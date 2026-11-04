@@ -24,6 +24,7 @@ import {
   Check,
   X,
   AlertTriangle,
+  Lock,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {
@@ -481,10 +482,17 @@ export default function PoolDetailScreen() {
             {contacts.map((c) => (
               <View key={c.user_id} style={styles.contactItem}>
                 <Text style={styles.contactName}>{c.full_name} ({c.role})</Text>
-                {c.phone && (
+                {c.phone ? (
                   <View style={styles.contactRow}>
                     <Phone size={14} color={colors.textSecondary} style={{ marginRight: 4 }} />
                     <Text style={styles.contactValue}>{c.phone}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.contactRow}>
+                    <Lock size={13} color={colors.textSecondary} style={{ marginRight: 4 }} />
+                    <Text style={[styles.contactValue, { color: colors.textSecondary }]}>
+                      Phone Shielded · Coordinate via Chat
+                    </Text>
                   </View>
                 )}
                 {c.upi_id && (

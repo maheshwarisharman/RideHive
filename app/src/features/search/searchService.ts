@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { getDisplayName } from '../../lib/privacy';
 import { config } from '../../lib/config';
 
 export interface PoolSearchResult {
@@ -82,7 +83,7 @@ export const searchService = {
           status,
           join_mode,
           estimated_fare_min,
-          host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg)
+          host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
         `)
         .eq('status', 'open')
         .gte('departs_at', bufferTime);
@@ -99,7 +100,25 @@ export const searchService = {
         console.error('fetchLeavingSoonPools error:', error);
         return [];
       }
-      return data || [];
+
+      return (data || []).map((pool: any) => {
+        const h = pool.host;
+        if (!h) return pool;
+        const hostDisplayName = getDisplayName({
+          fullName: h.full_name,
+          branch: h.branch,
+          batch: h.batch,
+          privacyMode: h.privacy_mode,
+        });
+        return {
+          ...pool,
+          host: {
+            ...h,
+            full_name: hostDisplayName,
+            avatar_url: h.privacy_mode === 'cohort' ? null : h.avatar_url,
+          },
+        };
+      });
     } catch (err) {
       console.error('fetchLeavingSoonPools catch error:', err);
       return [];
@@ -129,7 +148,7 @@ export const searchService = {
             join_mode,
             cab_provider,
             cab_vehicle_number,
-            host:profiles!pools_host_id_fkey(full_name, avatar_url)
+            host:profiles!pools_host_id_fkey(full_name, avatar_url, branch, batch, privacy_mode)
           )
         `)
         .eq('user_id', userId)
@@ -146,10 +165,27 @@ export const searchService = {
           const pool = row.pool;
           return pool && ['open', 'closed', 'booked'].includes(pool.status) && pool.departs_at >= nowBuffer;
         })
-        .map((row) => ({
-          ...row.pool,
-          myRole: row.role,
-        }))
+        .map((row) => {
+          const pool = row.pool;
+          const h = pool?.host;
+          let hostName = h?.full_name || 'Host';
+          if (h) {
+            hostName = getDisplayName(
+              {
+                fullName: h.full_name,
+                branch: h.branch,
+                batch: h.batch,
+                privacyMode: h.privacy_mode,
+              },
+              h.privacy_mode === 'cohort' ? 'masked' : undefined
+            );
+          }
+          return {
+            ...pool,
+            host: h ? { ...h, full_name: hostName } : h,
+            myRole: row.role,
+          };
+        })
         .sort((a, b) => new Date(a.departs_at).getTime() - new Date(b.departs_at).getTime());
 
       return activeRides[0] || null;

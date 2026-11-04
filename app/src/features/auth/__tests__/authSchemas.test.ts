@@ -47,11 +47,39 @@ describe('authSchemas', () => {
     });
   });
 
+  describe('onboardingStepOneSchema', () => {
+    it('accepts valid name, branch, batch, and privacyMode', () => {
+      const result = onboardingStepOneSchema.safeParse({
+        fullName: 'Sharman Maheshwari',
+        branch: 'CSE',
+        batch: 2026,
+        privacyMode: 'cohort',
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('defaults privacyMode to cohort if omitted', () => {
+      const result = onboardingStepOneSchema.parse({
+        fullName: 'Aarav Sharma',
+      });
+      expect(result.privacyMode).toBe('cohort');
+    });
+
+    it('rejects invalid privacyMode', () => {
+      const result = onboardingStepOneSchema.safeParse({
+        fullName: 'Aarav Sharma',
+        privacyMode: 'invalid_mode' as any,
+      });
+      expect(result.success).toBe(false);
+    });
+  });
+
   describe('onboardingStepTwoSchema', () => {
-    it('accepts valid phone and UPI ID', () => {
+    it('accepts valid phone, UPI ID, and sharePhone', () => {
       const result = onboardingStepTwoSchema.safeParse({
         phone: '9876543210',
         upiId: 'student@okhdfcbank',
+        sharePhone: true,
       });
       expect(result.success).toBe(true);
     });

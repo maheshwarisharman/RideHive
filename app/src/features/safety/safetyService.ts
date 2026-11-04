@@ -228,6 +228,7 @@ export const safetyService = {
   async updateCoordinationDetails(params: {
     phone?: string;
     upiId?: string;
+    sharePhone?: boolean;
   }): Promise<{ success: boolean; error?: any }> {
     try {
       const { data: userRes } = await supabase.auth.getUser();
@@ -240,14 +241,64 @@ export const safetyService = {
           .eq('id', user.id);
       }
 
+      const privateUpdates: any = { user_id: user.id };
       if (params.phone !== undefined) {
+        privateUpdates.phone = params.phone.trim() || null;
+      }
+      if (params.sharePhone !== undefined) {
+        privateUpdates.share_phone = params.sharePhone;
+      }
+
+      if (params.phone !== undefined || params.sharePhone !== undefined) {
         await (supabase.from('profile_private') as any).upsert(
+          privateUpdates,
+          { onConflict: 'user_id' }
+        );
+      }
+
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err };
+    }
+  },
+
+  /**
+   * Update user privacy and identity display settings
+   */
+  async updatePrivacySettings(params: {
+    branch?: string | null;
+    batch?: number | null;
+    privacyMode?: 'cohort' | 'masked' | 'full';
+    sharePhone?: boolean;
+  }): Promise<{ success: boolean; error?: any }> {
+    try {
+      const { data: userRes } = await supabase.auth.getUser();
+      const user = userRes?.user;
+      if (!user) return { success: false, error: new Error('User not authenticated') };
+
+      const profileUpdates: any = {};
+      if (params.branch !== undefined) profileUpdates.branch = params.branch?.trim() || null;
+      if (params.batch !== undefined) profileUpdates.batch = params.batch;
+      if (params.privacyMode !== undefined) profileUpdates.privacy_mode = params.privacyMode;
+
+      if (Object.keys(profileUpdates).length > 0) {
+        profileUpdates.updated_at = new Date().toISOString();
+        const { error: pErr } = await (supabase.from('profiles') as any)
+          .update(profileUpdates)
+          .eq('id', user.id);
+        if (pErr) return { success: false, error: pErr };
+      }
+
+      if (params.sharePhone !== undefined) {
+        const { error: privErr } = await (supabase.from('profile_private') as any).upsert(
           {
             user_id: user.id,
-            phone: params.phone.trim() || null,
+            share_phone: params.sharePhone,
+            updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' }
         );
+        if (privErr) return { success: false, error: privErr };
       }
 
       return { success: true };

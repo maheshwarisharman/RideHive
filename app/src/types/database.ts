@@ -13,6 +13,9 @@ export interface Database {
           id: string;
           full_name: string;
           avatar_url: string | null;
+          branch: string | null;
+          batch: number | null;
+          privacy_mode: 'cohort' | 'masked' | 'full';
           ride_count: number;
           rating_avg: number;
           rating_count: number;
@@ -23,6 +26,9 @@ export interface Database {
           id: string;
           full_name: string;
           avatar_url?: string | null;
+          branch?: string | null;
+          batch?: number | null;
+          privacy_mode?: 'cohort' | 'masked' | 'full';
           ride_count?: number;
           rating_avg?: number;
           rating_count?: number;
@@ -33,6 +39,9 @@ export interface Database {
           id?: string;
           full_name?: string;
           avatar_url?: string | null;
+          branch?: string | null;
+          batch?: number | null;
+          privacy_mode?: 'cohort' | 'masked' | 'full';
           ride_count?: number;
           rating_avg?: number;
           rating_count?: number;
@@ -45,6 +54,7 @@ export interface Database {
           user_id: string;
           phone: string | null;
           upi_id: string | null;
+          share_phone: boolean;
           late_cancellations: number;
           created_at: string;
           updated_at: string;
@@ -53,6 +63,7 @@ export interface Database {
           user_id: string;
           phone?: string | null;
           upi_id?: string | null;
+          share_phone?: boolean;
           late_cancellations?: number;
           created_at?: string;
           updated_at?: string;
@@ -61,6 +72,7 @@ export interface Database {
           user_id?: string;
           phone?: string | null;
           upi_id?: string | null;
+          share_phone?: boolean;
           late_cancellations?: number;
           created_at?: string;
           updated_at?: string;

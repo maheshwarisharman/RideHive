@@ -5,6 +5,9 @@ export interface ProfileData {
   id: string;
   fullName: string;
   avatarUrl?: string | null;
+  branch?: string | null;
+  batch?: number | null;
+  privacyMode?: 'cohort' | 'masked' | 'full';
   rideCount: number;
   ratingAvg: number;
   ratingCount: number;
@@ -13,6 +16,7 @@ export interface ProfileData {
 export interface PrivateProfileData {
   phone?: string | null;
   upiId?: string | null;
+  sharePhone?: boolean;
   lateCancellations: number;
 }
 
