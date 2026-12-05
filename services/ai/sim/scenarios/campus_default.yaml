@@ -1,0 +1,116 @@
+# SYNTHETIC SCENARIO ASSUMPTIONS (NOT REAL MEASUREMENTS)
+# Every rate, multiplier, and profile below is an explicit modeling assumption used for:
+# (a) end-to-end pipeline validation, (b) signal recovery verification, and (c) cold-start bootstrap.
+# Never report accuracy on data generated from this scenario as real-world accuracy.
+
+scenario_name: campus_default
+generator_version: "1.0.0"
+student_count: 500
+history_weeks: 16
+time_bucket_minutes: 30
+over_dispersion_alpha: 0.35
+women_eligible_share: 0.40
+women_only_request_share: 0.22
+destination_jitter_m: 350.0
+direction_from_campus_share: 0.65
+
+flexibility_mix:
+  "0": 0.15
+  "15": 0.45
+  "30": 0.30
+  "45": 0.10
+
+# TODO: verify campus coordinates against official BMU gate survey (ADR-002)
+campus:
+  name: "BML Munjal University Main Gate, NH 48, Sidhrawali"
+  lat: 28.24765
+  lng: 76.81395
+
+# Curated Delhi-NCR hotspots (coordinates match supabase/seed.sql; rates are ASSUMPTIONS)
+hotspots:
+  - name: "Millennium City Centre Gurugram Metro (HUDA City Centre)"
+    kind: metro
+    lat: 28.45927
+    lng: 77.07268
+    base_bucket_rate: 0.42
+  - name: "IFFCO Chowk Metro Station, Gurugram"
+    kind: metro
+    lat: 28.47214
+    lng: 77.07255
+    base_bucket_rate: 0.28
+  - name: "Sikanderpur Metro Station (Interchange with Rapid Metro)"
+    kind: metro
+    lat: 28.48197
+    lng: 77.09312
+    base_bucket_rate: 0.18
+  - name: "MG Road Metro Station, Gurugram"
+    kind: metro
+    lat: 28.47970
+    lng: 77.08020
+    base_bucket_rate: 0.15
+  - name: "Rajiv Chowk Metro Station, Connaught Place, New Delhi"
+    kind: metro
+    lat: 28.63280
+    lng: 77.21970
+    base_bucket_rate: 0.12
+  - name: "IGI Airport Terminal 3 (T3 - International & Domestic)"
+    kind: airport
+    lat: 28.55616
+    lng: 77.08638
+    base_bucket_rate: 0.16
+  - name: "IGI Airport Terminal 1 (T1 - Domestic Departure/Arrival)"
+    kind: airport
+    lat: 28.56847
+    lng: 77.11246
+    base_bucket_rate: 0.09
+  - name: "IGI Airport Terminal 2 (T2)"
+    kind: airport
+    lat: 28.55694
+    lng: 77.08985
+    base_bucket_rate: 0.06
+  - name: "Gurugram Railway Station (GGN)"
+    kind: railway
+    lat: 28.46870
+    lng: 77.01950
+    base_bucket_rate: 0.11
+  - name: "New Delhi Railway Station (NDLS - Paharganj / Ajmeri Gate)"
+    kind: railway
+    lat: 28.64290
+    lng: 77.21950
+    base_bucket_rate: 0.14
+  - name: "Hazrat Nizamuddin Railway Station (NZM)"
+    kind: railway
+    lat: 28.58920
+    lng: 77.25300
+    base_bucket_rate: 0.08
+  - name: "DLF Cyber Hub / Cyber City, Gurugram"
+    kind: other
+    lat: 28.49500
+    lng: 77.08900
+    base_bucket_rate: 0.20
+  - name: "Ambience Mall, NH 48, Gurugram"
+    kind: mall
+    lat: 28.50480
+    lng: 77.09680
+    base_bucket_rate: 0.22
+  - name: "Khan Market, New Delhi"
+    kind: market
+    lat: 28.59960
+    lng: 77.22700
+    base_bucket_rate: 0.09
+
+# Weekday multipliers (0=Mon .. 6=Sun)
+weekday_multipliers:
+  metro:   [0.95, 0.90, 0.95, 1.00, 1.35, 1.55, 1.40]
+  mall:    [0.65, 0.65, 0.70, 0.75, 1.25, 1.85, 1.75]
+  market:  [0.65, 0.65, 0.70, 0.75, 1.20, 1.80, 1.65]
+  other:   [0.80, 0.80, 0.85, 0.90, 1.30, 1.60, 1.45]
+  airport: [0.95, 0.85, 0.90, 1.00, 1.35, 1.25, 1.30]
+  railway: [0.95, 0.85, 0.90, 1.00, 1.35, 1.25, 1.35]
+
+calendar_multipliers:
+  holiday_eve_outbound: 1.55
+  exam_period_local_market_mall: 0.45
+  exam_end_transit_spike: 2.60
+  semester_break_start_transit_spike: 3.10
+  semester_break_end_transit_return_spike: 2.90
