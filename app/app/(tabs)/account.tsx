@@ -229,12 +229,7 @@ export default function AccountScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-        />
-      )}
+      {toastMessage && <Toast message={toastMessage} type="success" />}
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
@@ -253,7 +248,12 @@ export default function AccountScreen() {
               <Text style={styles.profileName}>{legalName}</Text>
               <Text style={styles.profileEmail}>{displayEmail}</Text>
               <View style={styles.statsRow}>
-                <Star size={13} color="#000000" fill="#000000" style={{ marginRight: 4 }} />
+                <Star
+                  size={13}
+                  color={colors.warning}
+                  fill={colors.warning}
+                  style={{ marginRight: 4 }}
+                />
                 <Text style={styles.statsText}>
                   {ratingAvg} · {rideCount} rides completed
                 </Text>
@@ -261,7 +261,10 @@ export default function AccountScreen() {
               <View style={styles.privacyBadgeRow}>
                 <Shield size={12} color={colors.textSecondary} style={{ marginRight: 4 }} />
                 <Text style={styles.privacyBadgeText}>
-                  Visible as: <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{publicDisplayName}</Text>
+                  Visible as:{' '}
+                  <Text style={{ fontWeight: '700', color: colors.textPrimary }}>
+                    {publicDisplayName}
+                  </Text>
                 </Text>
               </View>
             </View>
@@ -278,8 +281,8 @@ export default function AccountScreen() {
                 profile?.privacy_mode === 'cohort'
                   ? `Cohort Only (${cohortLabel})`
                   : profile?.privacy_mode === 'masked'
-                  ? `Masked (${publicDisplayName})`
-                  : `Full Legal Name (${legalName})`
+                    ? `Masked (${publicDisplayName})`
+                    : `Full Legal Name (${legalName})`
               }
               leading={<Shield size={20} color={colors.textSecondary} />}
               showChevron
@@ -425,7 +428,7 @@ export default function AccountScreen() {
                   <Switch
                     value={sharePhoneInput}
                     onValueChange={setSharePhoneInput}
-                    trackColor={{ false: colors.border, true: '#000000' }}
+                    trackColor={{ false: colors.border, true: colors.info }}
                     thumbColor="#FFFFFF"
                   />
                 </View>
@@ -461,12 +464,14 @@ export default function AccountScreen() {
             <View style={styles.prefRow}>
               <View style={styles.prefTextCol}>
                 <Text style={styles.prefTitle}>Pool Updates</Text>
-                <Text style={styles.prefSubtitle}>Rider joins, host approvals, and status changes</Text>
+                <Text style={styles.prefSubtitle}>
+                  Rider joins, host approvals, and status changes
+                </Text>
               </View>
               <Switch
                 value={prefs.pool_updates}
                 onValueChange={() => handleTogglePref('pool_updates')}
-                trackColor={{ false: colors.border, true: '#000000' }}
+                trackColor={{ false: colors.border, true: colors.info }}
                 thumbColor="#FFFFFF"
               />
             </View>
@@ -479,7 +484,7 @@ export default function AccountScreen() {
               <Switch
                 value={prefs.chat_messages}
                 onValueChange={() => handleTogglePref('chat_messages')}
-                trackColor={{ false: colors.border, true: '#000000' }}
+                trackColor={{ false: colors.border, true: colors.info }}
                 thumbColor="#FFFFFF"
               />
             </View>
@@ -492,7 +497,7 @@ export default function AccountScreen() {
               <Switch
                 value={prefs.departure_reminders}
                 onValueChange={() => handleTogglePref('departure_reminders')}
-                trackColor={{ false: colors.border, true: '#000000' }}
+                trackColor={{ false: colors.border, true: colors.info }}
                 thumbColor="#FFFFFF"
               />
             </View>
@@ -500,12 +505,14 @@ export default function AccountScreen() {
             <View style={styles.prefRow}>
               <View style={styles.prefTextCol}>
                 <Text style={styles.prefTitle}>Fare & Payment Updates</Text>
-                <Text style={styles.prefSubtitle}>Notices when cab fare is split and marked paid</Text>
+                <Text style={styles.prefSubtitle}>
+                  Notices when cab fare is split and marked paid
+                </Text>
               </View>
               <Switch
                 value={prefs.payment_updates}
                 onValueChange={() => handleTogglePref('payment_updates')}
-                trackColor={{ false: colors.border, true: '#000000' }}
+                trackColor={{ false: colors.border, true: colors.info }}
                 thumbColor="#FFFFFF"
               />
             </View>
@@ -587,7 +594,10 @@ export default function AccountScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.lg }}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: spacing.lg }}
+            >
               {/* Identity Preview Card */}
               <Card variant="outlined" style={styles.previewCard}>
                 <View style={styles.previewHeader}>
@@ -617,8 +627,8 @@ export default function AccountScreen() {
                       {privacyModeInput === 'cohort'
                         ? 'Your legal name is hidden in search feeds and member lists.'
                         : privacyModeInput === 'masked'
-                        ? 'Your first name and cohort initial are visible.'
-                        : 'Your full legal name is visible to all students.'}
+                          ? 'Your first name and cohort initial are visible.'
+                          : 'Your full legal name is visible to all students.'}
                     </Text>
                   </View>
                 </View>
@@ -648,7 +658,9 @@ export default function AccountScreen() {
                       onPress={() => setBranchInput(opt)}
                       style={[styles.chip, branchInput === opt && styles.chipSelected]}
                     >
-                      <Text style={[styles.chipText, branchInput === opt && styles.chipTextSelected]}>
+                      <Text
+                        style={[styles.chipText, branchInput === opt && styles.chipTextSelected]}
+                      >
                         {opt}
                       </Text>
                     </TouchableOpacity>
@@ -688,7 +700,7 @@ export default function AccountScreen() {
                   <Switch
                     value={sharePhoneInput}
                     onValueChange={setSharePhoneInput}
-                    trackColor={{ false: colors.border, true: '#000000' }}
+                    trackColor={{ false: colors.border, true: colors.info }}
                     thumbColor="#FFFFFF"
                   />
                 </View>
@@ -696,9 +708,15 @@ export default function AccountScreen() {
 
               {/* UPI Privacy Advice */}
               <View style={styles.privacyAdviceBox}>
-                <Shield size={16} color={colors.textSecondary} style={{ marginRight: 8, marginTop: 2 }} />
+                <Shield
+                  size={16}
+                  color={colors.textSecondary}
+                  style={{ marginRight: 8, marginTop: 2 }}
+                />
                 <Text style={styles.privacyAdviceText}>
-                  Financial Privacy: UPI IDs often leak mobile numbers (e.g. 9876543210@paytm). Consider using a bank handle (e.g. name@okhdfcbank) to keep your phone private during settlements.
+                  Financial Privacy: UPI IDs often leak mobile numbers (e.g. 9876543210@paytm).
+                  Consider using a bank handle (e.g. name@okhdfcbank) to keep your phone private
+                  during settlements.
                 </Text>
               </View>
 

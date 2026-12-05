@@ -70,7 +70,9 @@ export const Button: React.FC<ButtonProps> = ({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' || variant === 'destructive' ? colors.white : colors.textPrimary}
+          color={
+            variant === 'primary' || variant === 'destructive' ? colors.white : colors.textPrimary
+          }
         />
       ) : (
         <>
@@ -81,7 +83,11 @@ export const Button: React.FC<ButtonProps> = ({
               styles[`text_${variant}`],
               styles[`textSize_${size}`],
               isDisabled && styles.textDisabled,
-              icon ? (iconPosition === 'left' ? styles.textWithLeftIcon : styles.textWithRightIcon) : null,
+              icon
+                ? iconPosition === 'left'
+                  ? styles.textWithLeftIcon
+                  : styles.textWithRightIcon
+                : null,
               textStyle,
             ]}
           >
@@ -99,7 +105,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.md,
+    borderRadius: radii.full,
     borderWidth: 1,
     borderColor: 'transparent',
   },

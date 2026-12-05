@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, Plus, MapPin, ArrowRight, Clock, Star } from 'lucide-react-native';
+import {
+  Search,
+  Plus,
+  MapPin,
+  ArrowRight,
+  Clock,
+  Star,
+  GraduationCap,
+  CarFront,
+} from 'lucide-react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import {
   Card,
@@ -64,22 +67,31 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {/* Header Greeting */}
-        <View style={styles.header}>
-          <Text style={styles.greeting}>Hey, {greetingName}</Text>
-          <Text style={styles.subGreeting}>Where are you headed from BMU today?</Text>
-        </View>
+        <Animated.View entering={FadeInDown.duration(420)} style={styles.header}>
+          <View style={styles.campusTag}>
+            <GraduationCap size={14} color={colors.info} />
+            <Text style={styles.campusTagText}>BML MUNJAL UNIVERSITY</Text>
+          </View>
+          <Text style={styles.greeting}>
+            Hey, {greetingName}
+            <Text style={styles.greetingDot}>.</Text>
+          </Text>
+          <Text style={styles.subGreeting}>Good rides start with good company.</Text>
+        </Animated.View>
 
         {/* Large "Where to?" Search Bar */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => router.push('/modals/search')}
-          style={styles.searchBar}
-          accessibilityRole="button"
-          accessibilityLabel="Where to? Search rides"
-        >
-          <Search size={20} color={colors.textPrimary} style={styles.searchIcon} />
-          <Text style={styles.searchText}>Where to?</Text>
-        </TouchableOpacity>
+        <Animated.View entering={FadeInDown.delay(70).duration(440)}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push('/modals/search')}
+            style={styles.searchBar}
+            accessibilityRole="button"
+            accessibilityLabel="Where to? Search rides"
+          >
+            <Search size={20} color={colors.textPrimary} style={styles.searchIcon} />
+            <Text style={styles.searchText}>Where to?</Text>
+          </TouchableOpacity>
+        </Animated.View>
 
         {/* 1. YOUR NEXT RIDE (if any) */}
         {nextRide && (
@@ -100,12 +112,13 @@ export default function HomeScreen() {
               <Text style={styles.nextRideDest} numberOfLines={1}>
                 {nextRide.destination_name}
               </Text>
-              <Text style={styles.nextRideTime}>
-                Leaves {formatRideTime(nextRide.departs_at)}
-              </Text>
+              <Text style={styles.nextRideTime}>Leaves {formatRideTime(nextRide.departs_at)}</Text>
 
               <View style={styles.nextRideFooter}>
-                <SeatIndicator totalSeats={nextRide.total_seats} seatsTaken={nextRide.seats_taken} />
+                <SeatIndicator
+                  totalSeats={nextRide.total_seats}
+                  seatsTaken={nextRide.seats_taken}
+                />
                 <Text style={styles.viewRideLink}>View ride details →</Text>
               </View>
             </Card>
@@ -113,24 +126,36 @@ export default function HomeScreen() {
         )}
 
         {/* Create a pool CTA */}
-        <Card style={styles.createCard} variant="flat">
-          <View style={styles.createRow}>
-            <View style={styles.createTextContainer}>
-              <Text style={styles.createTitle}>Driving or booking a cab?</Text>
-              <Text style={styles.createSubtitle}>Create a pool and split fare with co-riders.</Text>
+        <Animated.View entering={FadeInDown.delay(130).duration(460)}>
+          <Card style={styles.createCard} variant="flat">
+            <View style={styles.createRow}>
+              <View style={styles.createIcon}>
+                <CarFront size={22} color={colors.lime} strokeWidth={2.2} />
+              </View>
+              <View style={styles.createTextContainer}>
+                <Text style={styles.createEyebrow}>MAKE THE MOST OF THE RIDE</Text>
+                <Text style={styles.createTitle}>Going somewhere?</Text>
+                <Text style={styles.createSubtitle}>Find your people. Split the fare.</Text>
+              </View>
+              <Button
+                title="Create"
+                size="sm"
+                icon={<Plus size={16} color={colors.primaryActionText} />}
+                onPress={() => router.push('/modals/create-pool')}
+              />
             </View>
-            <Button
-              title="Create"
-              size="sm"
-              icon={<Plus size={16} color={colors.white} />}
-              onPress={() => router.push('/modals/create-pool')}
-            />
-          </View>
-        </Card>
+          </Card>
+        </Animated.View>
 
         {/* 2. LEAVING SOON */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Leaving soon</Text>
+          <View style={styles.sectionHeadingRow}>
+            <Text style={styles.sectionTitle}>Leaving soon</Text>
+            <View style={styles.liveTag}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>NEXT UP</Text>
+            </View>
+          </View>
           {loading ? (
             <Card variant="flat" style={styles.leavingSoonSkeleton}>
               <Skeleton width="60%" height={16} style={{ marginBottom: 8 }} />
@@ -154,9 +179,7 @@ export default function HomeScreen() {
                       label={p.join_mode === 'instant' ? 'Instant' : 'Approval'}
                     />
                   </View>
-                  <Text style={styles.soonTime}>
-                    Leaves {formatRideTime(p.departs_at)}
-                  </Text>
+                  <Text style={styles.soonTime}>Leaves {formatRideTime(p.departs_at)}</Text>
                   <View style={styles.soonFooter}>
                     <SeatIndicator totalSeats={p.total_seats} seatsTaken={p.seats_taken} />
                     <Text style={styles.soonFare}>
@@ -258,11 +281,31 @@ const styles = StyleSheet.create({
     paddingBottom: spacing['4xl'],
   },
   header: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
+  },
+  campusTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: colors.mint,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    marginBottom: spacing.md,
+  },
+  campusTagText: {
+    ...typography.caption,
+    color: colors.info,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    marginLeft: spacing.xs,
+  },
+  greetingDot: {
+    color: colors.info,
   },
   greeting: {
     ...typography.title,
-    color: colors.textPrimary,
+    color: colors.pine,
   },
   subGreeting: {
     ...typography.body,
@@ -275,7 +318,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: spacing.lg,
@@ -290,6 +333,10 @@ const styles = StyleSheet.create({
   },
   createCard: {
     marginBottom: spacing.xl,
+    backgroundColor: colors.pine,
+    borderColor: colors.pine,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
   },
   createRow: {
     flexDirection: 'row',
@@ -300,14 +347,30 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: spacing.md,
   },
+  createIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: '#2C514C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  createEyebrow: {
+    ...typography.caption,
+    color: colors.lime,
+    fontSize: 9,
+    letterSpacing: 1,
+    marginBottom: 3,
+  },
   createTitle: {
     ...typography.bodyMedium,
     fontWeight: '600',
-    color: colors.textPrimary,
+    color: colors.white,
   },
   createSubtitle: {
     ...typography.captionRegular,
-    color: colors.textSecondary,
+    color: '#D3DFD9',
     marginTop: 2,
   },
   section: {
@@ -317,6 +380,33 @@ const styles = StyleSheet.create({
     ...typography.heading,
     color: colors.textPrimary,
     marginBottom: spacing.md,
+  },
+  sectionHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  liveTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.mint,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.full,
+    backgroundColor: colors.success,
+    marginRight: 5,
+  },
+  liveText: {
+    ...typography.caption,
+    color: colors.success,
+    fontSize: 9,
+    letterSpacing: 0.8,
   },
   nextRideCard: {
     padding: spacing.md,

@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   notifCardUnread: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: colors.mint,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.sm,
   },
@@ -460,7 +460,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconCircleActive: {
-    backgroundColor: '#000000',
+    backgroundColor: colors.pine,
   },
   iconCircleMuted: {
     backgroundColor: colors.surface,

@@ -9,7 +9,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primaryAction,
+        tabBarActiveTintColor: colors.info,
         tabBarInactiveTintColor: colors.textDisabled,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabBarLabel,
@@ -49,13 +49,13 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    elevation: 0,
-    height: 60,
-    paddingBottom: 8,
-    paddingTop: 8,
+    elevation: 8,
+    height: 68,
+    paddingBottom: 10,
+    paddingTop: 9,
   },
   tabBarLabel: {
     ...typography.caption,

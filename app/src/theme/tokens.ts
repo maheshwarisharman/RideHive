@@ -1,25 +1,29 @@
 /**
  * RideHive Design Tokens
- * Strictly adheres to Uber Rider aesthetic: restrained, monochromatic, light-theme only.
- * No gradients, no emojis, no glassmorphism.
+ * RideHive campus palette: warm paper, deep pine, and a punchy lime accent.
+ * Solid colors only; gradients are intentionally avoided.
  */
 
 export const colors = {
-  background: '#FFFFFF',
-  surface: '#F6F6F6',
-  border: '#E8E8E8',
-  divider: '#E8E8E8',
-  textPrimary: '#000000',
-  textSecondary: '#5E5E5E',
-  textDisabled: '#A6A6A6',
-  primaryAction: '#000000',
-  primaryActionText: '#FFFFFF',
-  info: '#276EF1',
-  success: '#05944F',
-  warning: '#FFC043',
-  error: '#E11900',
+  background: '#F4F3ED',
+  surface: '#FFFFFF',
+  border: '#E3E3D9',
+  divider: '#E8E8DF',
+  textPrimary: '#172B2A',
+  textSecondary: '#647270',
+  textDisabled: '#9BA6A1',
+  primaryAction: '#D8F36A',
+  primaryActionText: '#183B39',
+  info: '#2D7772',
+  success: '#34765C',
+  warning: '#E4A93D',
+  error: '#C84E42',
+  pine: '#183B39',
+  lime: '#D8F36A',
+  mint: '#E7F0E8',
+  peach: '#F5E4D9',
   white: '#FFFFFF',
-  black: '#000000',
+  black: '#172B2A',
   overlay: 'rgba(0, 0, 0, 0.4)',
 } as const;
 
@@ -37,9 +41,9 @@ export const spacing = {
 } as const;
 
 export const radii = {
-  sm: 8, // Inputs, chips
-  md: 12, // Cards, buttons
-  lg: 16, // Bottom sheets, modals
+  sm: 10, // Inputs, chips
+  md: 18, // Cards, buttons
+  lg: 24, // Bottom sheets, modals
   full: 9999, // Circular avatars & status dots
 } as const;
 

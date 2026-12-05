@@ -76,7 +76,8 @@ export default function RidesScreen() {
 
       // 2. Fetch hosting rides
       const { data: hostData } = await (supabase.from('pools') as any)
-        .select(`
+        .select(
+          `
           id,
           origin_name,
           destination_name,
@@ -87,7 +88,8 @@ export default function RidesScreen() {
           estimated_fare_min,
           estimated_fare_max,
           final_fare
-        `)
+        `
+        )
         .eq('host_id', user.id)
         .in('status', ['open', 'closed', 'booked'])
         .order('departs_at', { ascending: true });
@@ -109,7 +111,8 @@ export default function RidesScreen() {
 
       // 3. Fetch upcoming rider pools
       const { data: memberData } = await (supabase.from('pool_members') as any)
-        .select(`
+        .select(
+          `
           pool:pools!pool_members_pool_id_fkey(
             id,
             origin_name,
@@ -123,7 +126,8 @@ export default function RidesScreen() {
             final_fare,
             host_id
           )
-        `)
+        `
+        )
         .eq('user_id', user.id)
         .eq('status', 'confirmed');
 
@@ -163,9 +167,7 @@ export default function RidesScreen() {
       setUpcomingRides(activeMemberPools);
 
       // Sort past by departs_at descending
-      pastPools.sort(
-        (a, b) => new Date(b.departsAt).getTime() - new Date(a.departsAt).getTime()
-      );
+      pastPools.sort((a, b) => new Date(b.departsAt).getTime() - new Date(a.departsAt).getTime());
       setPastRides(pastPools);
     } catch {
       // Non-blocking fallback
@@ -194,8 +196,8 @@ export default function RidesScreen() {
     selectedTab === 'upcoming'
       ? upcomingRides
       : selectedTab === 'hosting'
-      ? hostingRides
-      : pastRides;
+        ? hostingRides
+        : pastRides;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -293,10 +295,7 @@ export default function RidesScreen() {
                 <View style={styles.cardDivider} />
 
                 <View style={styles.cardFooter}>
-                  <SeatIndicator
-                    totalSeats={ride.totalSeats}
-                    seatsTaken={ride.seatsTaken}
-                  />
+                  <SeatIndicator totalSeats={ride.totalSeats} seatsTaken={ride.seatsTaken} />
                   <Text style={styles.fareText}>
                     {ride.finalFare
                       ? `${formatPaise(Math.round(ride.finalFare / ride.seatsTaken))} / rider`
@@ -313,22 +312,18 @@ export default function RidesScreen() {
               selectedTab === 'upcoming'
                 ? 'No upcoming rides'
                 : selectedTab === 'hosting'
-                ? 'No hosted pools'
-                : 'No past rides'
+                  ? 'No hosted pools'
+                  : 'No past rides'
             }
             description={
               selectedTab === 'upcoming'
                 ? 'Search for pools to transit hubs or create your own.'
                 : selectedTab === 'hosting'
-                ? 'When you host a cab pool, it will appear here.'
-                : 'Your completed rides and split history will be listed here.'
+                  ? 'When you host a cab pool, it will appear here.'
+                  : 'Your completed rides and split history will be listed here.'
             }
             actionTitle={selectedTab !== 'past' ? 'Create a pool' : undefined}
-            onAction={
-              selectedTab !== 'past'
-                ? () => router.push('/modals/create-pool')
-                : undefined
-            }
+            onAction={selectedTab !== 'past' ? () => router.push('/modals/create-pool') : undefined}
           />
         )}
       </ScrollView>
@@ -391,9 +386,9 @@ const styles = StyleSheet.create({
   dueAlertCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFF4D9',
     borderWidth: 1,
-    borderColor: '#000000',
+    borderColor: colors.warning,
     borderRadius: radii.md,
     padding: spacing.md,
   },

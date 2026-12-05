@@ -19,71 +19,65 @@ export interface StatusBadgeProps {
   style?: ViewStyle;
 }
 
-const statusConfig: Record<
-  BadgeStatus,
-  { label: string; bg: string; text: string; dot: string }
-> = {
-  open: {
-    label: 'Open',
-    bg: '#EBF9F1',
-    text: colors.success,
-    dot: colors.success,
-  },
-  closed: {
-    label: 'Joining closed',
-    bg: colors.surface,
-    text: colors.textSecondary,
-    dot: colors.textSecondary,
-  },
-  booked: {
-    label: 'Cab booked',
-    bg: '#EDF5FF',
-    text: colors.info,
-    dot: colors.info,
-  },
-  completed: {
-    label: 'Completed',
-    bg: '#EBF9F1',
-    text: colors.success,
-    dot: colors.success,
-  },
-  cancelled: {
-    label: 'Cancelled',
-    bg: '#FDF2F2',
-    text: colors.error,
-    dot: colors.error,
-  },
-  expired: {
-    label: 'Expired',
-    bg: colors.surface,
-    text: colors.textDisabled,
-    dot: colors.textDisabled,
-  },
-  pending: {
-    label: 'Pending',
-    bg: '#FFF8E6',
-    text: '#B7791F',
-    dot: '#B7791F',
-  },
-  confirmed: {
-    label: 'Confirmed',
-    bg: '#EBF9F1',
-    text: colors.success,
-    dot: colors.success,
-  },
-  marked_paid: {
-    label: 'Marked paid',
-    bg: '#EDF5FF',
-    text: colors.info,
-    dot: colors.info,
-  },
-};
+const statusConfig: Record<BadgeStatus, { label: string; bg: string; text: string; dot: string }> =
+  {
+    open: {
+      label: 'Open',
+      bg: colors.mint,
+      text: colors.success,
+      dot: colors.success,
+    },
+    closed: {
+      label: 'Joining closed',
+      bg: colors.surface,
+      text: colors.textSecondary,
+      dot: colors.textSecondary,
+    },
+    booked: {
+      label: 'Cab booked',
+      bg: '#E5EFEE',
+      text: colors.info,
+      dot: colors.info,
+    },
+    completed: {
+      label: 'Completed',
+      bg: colors.mint,
+      text: colors.success,
+      dot: colors.success,
+    },
+    cancelled: {
+      label: 'Cancelled',
+      bg: '#FDF2F2',
+      text: colors.error,
+      dot: colors.error,
+    },
+    expired: {
+      label: 'Expired',
+      bg: colors.surface,
+      text: colors.textDisabled,
+      dot: colors.textDisabled,
+    },
+    pending: {
+      label: 'Pending',
+      bg: '#FFF8E6',
+      text: '#B7791F',
+      dot: '#B7791F',
+    },
+    confirmed: {
+      label: 'Confirmed',
+      bg: colors.mint,
+      text: colors.success,
+      dot: colors.success,
+    },
+    marked_paid: {
+      label: 'Marked paid',
+      bg: '#E5EFEE',
+      text: colors.info,
+      dot: colors.info,
+    },
+  };
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({
-  status,
-  label,
-  style,
-}) => {
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label, style }) => {
   const config = statusConfig[status] || statusConfig.open;
   const displayLabel = label || config.label;
 
