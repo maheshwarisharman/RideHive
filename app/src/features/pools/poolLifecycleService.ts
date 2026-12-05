@@ -33,7 +33,19 @@ export interface DetailedPool {
   totalSeats: number;
   seatsTaken: number;
   joinMode: 'instant' | 'approval';
-  status: 'open' | 'closed' | 'booked' | 'completed' | 'cancelled' | 'expired';
+  status:
+    | 'suggested'
+    | 'proposed'
+    | 'open'
+    | 'closed'
+    | 'confirmed'
+    | 'booked'
+    | 'departed'
+    | 'completed'
+    | 'cancelled'
+    | 'expired';
+  originKind?: 'user_created' | 'system_suggested' | 'system_matched';
+  womenOnly?: boolean;
   note?: string | null;
   estimatedFareMin: number;
   estimatedFareMax: number;
@@ -146,6 +158,8 @@ export const poolLifecycleService = {
         seatsTaken: pool.seats_taken,
         joinMode: pool.join_mode,
         status: pool.status,
+        originKind: pool.origin_kind || 'user_created',
+        womenOnly: Boolean(pool.women_only),
         note: pool.note,
         estimatedFareMin: pool.estimated_fare_min,
         estimatedFareMax: pool.estimated_fare_max,

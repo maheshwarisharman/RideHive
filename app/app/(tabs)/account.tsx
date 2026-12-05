@@ -44,7 +44,10 @@ import {
   safetyService,
   BlockedUserItem,
   NotificationPrefs,
+  SuppressedRouteEntry,
 } from '../../src/features/safety/safetyService';
+import { aiStrings } from '../../src/features/ai/strings';
+import { config } from '../../src/lib/config';
 import { getDisplayName, formatCohort, PrivacyMode } from '../../src/lib/privacy';
 
 export default function AccountScreen() {
@@ -71,6 +74,7 @@ export default function AccountScreen() {
   const [batchInput, setBatchInput] = useState(2026);
   const [privacyModeInput, setPrivacyModeInput] = useState<PrivacyMode>('cohort');
   const [sharePhoneInput, setSharePhoneInput] = useState(false);
+  const [womenOnlyEligibleInput, setWomenOnlyEligibleInput] = useState(false);
   const [submittingPrivacy, setSubmittingPrivacy] = useState(false);
 
   // Notification prefs state
@@ -80,6 +84,10 @@ export default function AccountScreen() {
     departure_reminders: true,
     ride_alerts: true,
     payment_updates: true,
+    nudge_join_suggested: true,
+    nudge_shift_departure: true,
+    nudge_invite_open: true,
+    suppressed_routes: [],
   });
 
   // Blocked users
@@ -104,6 +112,7 @@ export default function AccountScreen() {
         setBranchInput(profileRes.data.branch || 'CSE');
         setBatchInput(profileRes.data.batch || 2026);
         setPrivacyModeInput(profileRes.data.privacy_mode || 'cohort');
+        setWomenOnlyEligibleInput(Boolean(profileRes.data.women_only_eligible));
       }
       if (privateRes.data) {
         setPrivateProfile(privateRes.data);
@@ -143,15 +152,18 @@ export default function AccountScreen() {
 
   const handleSavePrivacy = async () => {
     setSubmittingPrivacy(true);
-    const res = await safetyService.updatePrivacySettings({
-      branch: branchInput,
-      batch: batchInput,
-      privacyMode: privacyModeInput,
-      sharePhone: sharePhoneInput,
-    });
+    const [res, woOk] = await Promise.all([
+      safetyService.updatePrivacySettings({
+        branch: branchInput,
+        batch: batchInput,
+        privacyMode: privacyModeInput,
+        sharePhone: sharePhoneInput,
+      }),
+      safetyService.updateWomenOnlyEligible(womenOnlyEligibleInput),
+    ]);
     setSubmittingPrivacy(false);
 
-    if (res.success) {
+    if (res.success && woOk) {
       setToastMessage('Privacy settings updated.');
       setPrivacyModalVisible(false);
       loadProfile();
@@ -160,11 +172,21 @@ export default function AccountScreen() {
     }
   };
 
-  const handleTogglePref = async (key: keyof NotificationPrefs) => {
+  const handleTogglePref = async (
+    key: Exclude<keyof NotificationPrefs, 'suppressed_routes'>
+  ) => {
     const nextVal = !prefs[key];
     const newPrefs = { ...prefs, [key]: nextVal };
     setPrefs(newPrefs);
     await safetyService.updateNotificationPrefs({ [key]: nextVal });
+  };
+
+  const handleRestoreRoute = async (entry: SuppressedRouteEntry) => {
+    const res = await safetyService.restoreSuppressedRoute(entry, prefs.suppressed_routes);
+    if (res.success) {
+      setPrefs((prev) => ({ ...prev, suppressed_routes: res.nextRoutes }));
+      setToastMessage('Route suggestions restored.');
+    }
   };
 
   const handleUnblock = async (blockedUserId: string) => {
@@ -352,6 +374,15 @@ export default function AccountScreen() {
               showChevron
               onPress={() => setSafetyModalVisible(true)}
             />
+            {config.features.aiInsightsEnabled && (
+              <ListRow
+                title={aiStrings.aiInsightsTitle}
+                subtitle="Forecasts vs actuals and active model metadata"
+                leading={<Eye size={20} color={colors.textSecondary} />}
+                showChevron
+                onPress={() => router.push('/ai-insights')}
+              />
+            )}
           </Card>
         </View>
 
@@ -516,6 +547,78 @@ export default function AccountScreen() {
                 thumbColor="#FFFFFF"
               />
             </View>
+
+            <View style={styles.prefRow}>
+              <View style={styles.prefTextCol}>
+                <Text style={styles.prefTitle}>Suggested Pool Nudges</Text>
+                <Text style={styles.prefSubtitle}>
+                  When a suggested pool forms on a route you ride
+                </Text>
+              </View>
+              <Switch
+                value={prefs.nudge_join_suggested}
+                onValueChange={() => handleTogglePref('nudge_join_suggested')}
+                trackColor={{ false: colors.border, true: colors.info }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View style={styles.prefRow}>
+              <View style={styles.prefTextCol}>
+                <Text style={styles.prefTitle}>Departure Shift Nudges</Text>
+                <Text style={styles.prefSubtitle}>
+                  Options to shift departure by 15–30 min for a lower fare
+                </Text>
+              </View>
+              <Switch
+                value={prefs.nudge_shift_departure}
+                onValueChange={() => handleTogglePref('nudge_shift_departure')}
+                trackColor={{ false: colors.border, true: colors.info }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View style={styles.prefRow}>
+              <View style={styles.prefTextCol}>
+                <Text style={styles.prefTitle}>Open Pool Invites</Text>
+                <Text style={styles.prefSubtitle}>
+                  Invitations to join compatible open pools
+                </Text>
+              </View>
+              <Switch
+                value={prefs.nudge_invite_open}
+                onValueChange={() => handleTogglePref('nudge_invite_open')}
+                trackColor={{ false: colors.border, true: colors.info }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <Text style={[styles.prefSubtitle, { marginTop: spacing.md }]}>
+              {aiStrings.quietHoursNote}
+            </Text>
+
+            <Text style={[styles.blockedSectionTitle, { marginTop: spacing.md }]}>
+              {aiStrings.suppressedRoutesTitle} ({prefs.suppressed_routes.length})
+            </Text>
+            {prefs.suppressed_routes.length > 0 ? (
+              prefs.suppressed_routes.map((sr, idx) => (
+                <View key={`${sr.hotspot_id ?? 'any'}-${sr.direction}-${idx}`} style={styles.blockedRow}>
+                  <Text style={styles.blockedName}>
+                    {sr.label || `${sr.direction} (${sr.hotspot_id ? sr.hotspot_id.slice(0, 8) : 'route'})`}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.unblockBtn}
+                    onPress={() => handleRestoreRoute(sr)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Restore ${sr.direction} route`}
+                  >
+                    <Text style={styles.unblockBtnText}>{aiStrings.restoreRoute}</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.noBlockedText}>{aiStrings.suppressedRoutesEmpty}</Text>
+            )}
           </View>
         </View>
       </Modal>
@@ -700,6 +803,24 @@ export default function AccountScreen() {
                   <Switch
                     value={sharePhoneInput}
                     onValueChange={setSharePhoneInput}
+                    trackColor={{ false: colors.border, true: colors.info }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </Card>
+
+              {/* Women-only Pool Eligibility Toggle */}
+              <Card variant="outlined" style={styles.phonePrivacyCard}>
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextGroup}>
+                    <Text style={styles.toggleTitle}>Eligible for Women-Only Pools</Text>
+                    <Text style={styles.toggleSubtitle}>
+                      Allows you to request and join women-only cab pools.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={womenOnlyEligibleInput}
+                    onValueChange={setWomenOnlyEligibleInput}
                     trackColor={{ false: colors.border, true: colors.info }}
                     thumbColor="#FFFFFF"
                   />

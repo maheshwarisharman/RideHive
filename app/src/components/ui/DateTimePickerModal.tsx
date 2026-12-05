@@ -6,8 +6,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
-import { format, addMinutes, addHours, setHours, setMinutes, isSameDay } from 'date-fns';
+import { format, addMinutes, addHours, isSameDay } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { Button } from './Button';
 import { Chip } from './Chip';
@@ -31,6 +32,11 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
   title = 'When are you leaving?',
 }) => {
   const [selectedDate, setSelectedDate] = useState<Date>(value);
+  const { height: windowHeight } = useWindowDimensions();
+
+  React.useEffect(() => {
+    if (visible) setSelectedDate(value);
+  }, [visible, value]);
 
   // Quick preset helper
   const handlePreset = (minutesFromNow: number) => {
@@ -60,6 +66,11 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
     >
       <View style={styles.overlay}>
         <View style={styles.container}>
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalContent}
+          >
           <Text style={styles.title}>{title}</Text>
 
           {/* Quick presets */}
@@ -108,6 +119,73 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
             </Text>
           </View>
 
+          <View style={styles.timePickerRow}>
+            <View style={styles.timePickerColumn}>
+              <Text style={styles.pickerLabel}>Hour</Text>
+              <ScrollView
+                style={[styles.timeOptions, { maxHeight: Math.min(150, windowHeight * 0.2) }]}
+                contentContainerStyle={styles.timeOptionsContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {Array.from({ length: 24 }, (_, hour) => (
+                  <TouchableOpacity
+                    key={hour}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: selectedDate.getHours() === hour }}
+                    onPress={() => {
+                      const next = new Date(selectedDate);
+                      next.setHours(hour);
+                      setSelectedDate(next);
+                    }}
+                    style={[
+                      styles.timeOption,
+                      selectedDate.getHours() === hour && styles.selectedTimeOption,
+                    ]}
+                  >
+                    <Text style={[
+                      styles.timeOptionText,
+                      selectedDate.getHours() === hour && styles.selectedTimeOptionText,
+                    ]}>
+                      {String(hour).padStart(2, '0')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+            <View style={styles.timePickerColumn}>
+              <Text style={styles.pickerLabel}>Minute</Text>
+              <ScrollView
+                style={[styles.timeOptions, { maxHeight: Math.min(150, windowHeight * 0.2) }]}
+                contentContainerStyle={styles.timeOptionsContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {Array.from({ length: 60 }, (_, minute) => (
+                  <TouchableOpacity
+                    key={minute}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: selectedDate.getMinutes() === minute }}
+                    onPress={() => {
+                      const next = new Date(selectedDate);
+                      next.setMinutes(minute);
+                      setSelectedDate(next);
+                    }}
+                    style={[
+                      styles.timeOption,
+                      selectedDate.getMinutes() === minute && styles.selectedTimeOption,
+                    ]}
+                  >
+                    <Text style={[
+                      styles.timeOptionText,
+                      selectedDate.getMinutes() === minute && styles.selectedTimeOptionText,
+                    ]}>
+                      {String(minute).padStart(2, '0')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+
           {/* Adjustment buttons */}
           <View style={styles.adjustRow}>
             <TouchableOpacity
@@ -145,6 +223,7 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
               style={styles.footerBtn}
             />
           </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -161,6 +240,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderTopLeftRadius: radii.lg,
     borderTopRightRadius: radii.lg,
+    maxHeight: '95%',
+    overflow: 'hidden',
+  },
+  modalContent: {
     padding: spacing.xl,
   },
   title: {
@@ -193,6 +276,47 @@ const styles = StyleSheet.create({
     ...typography.heading,
     ...typography.tabular,
     color: colors.textPrimary,
+  },
+  timePickerRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+  },
+  timePickerColumn: {
+    flex: 1,
+  },
+  pickerLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    marginBottom: spacing.xs,
+  },
+  timeOptions: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface,
+  },
+  timeOptionsContent: {
+    padding: spacing.xs,
+  },
+  timeOption: {
+    minHeight: 34,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: radii.sm,
+  },
+  selectedTimeOption: {
+    backgroundColor: colors.primaryAction,
+  },
+  timeOptionText: {
+    ...typography.body,
+    ...typography.tabular,
+    color: colors.textPrimary,
+  },
+  selectedTimeOptionText: {
+    color: colors.white,
+    fontWeight: '700',
   },
   adjustRow: {
     flexDirection: 'row',

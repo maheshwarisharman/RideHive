@@ -36,3 +36,31 @@ jobs:
 
       - name: Run Jest tests
         run: npm test -- --ci --coverage
+
+  ai-checks:
+    name: AI Service Lint, Typecheck & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Run ruff
+        run: ruff check src sim tests
+
+      - name: Run mypy
+        run: mypy src sim
+
+      - name: Run pytest
+        run: pytest -q

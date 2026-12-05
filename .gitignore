@@ -28,6 +28,19 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
+# Python & AI Service
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+services/ai/artifacts/
+services/ai/sim/output/
+*.joblib
+*.lgb
+*.pkl
+
 # OS & IDE
 .DS_Store
 *.pem
