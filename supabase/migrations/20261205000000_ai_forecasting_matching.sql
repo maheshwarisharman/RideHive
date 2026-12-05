@@ -161,8 +161,22 @@ CREATE TRIGGER trg_ride_requests_updated_at
 ALTER TABLE public.pools
   ALTER COLUMN host_id DROP NOT NULL;
 
+DO $$
+DECLARE
+  v_con text;
+BEGIN
+  FOR v_con IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.pools'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%seats_taken%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.pools DROP CONSTRAINT IF EXISTS %I', v_con);
+  END LOOP;
+END $$;
+
 ALTER TABLE public.pools
-  DROP CONSTRAINT IF EXISTS pools_seats_taken_check,
   DROP CONSTRAINT IF EXISTS pools_status_check;
 
 ALTER TABLE public.pools

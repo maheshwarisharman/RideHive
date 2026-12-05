@@ -61,13 +61,13 @@ CREATE TRIGGER trg_ride_requests_incremental_match
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
-    PERFORM cron.schedule('ai-matching-batch', '*/5 * * * *', $$SELECT public.invoke_ai_service('/v1/jobs/matching/run', 'cron-match-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$$);
-    PERFORM cron.schedule('ai-proactive-pools', '*/30 * * * *', $$SELECT public.invoke_ai_service('/v1/jobs/proactive/run', 'cron-proactive-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$$);
-    PERFORM cron.schedule('ai-nudges-eval', '*/10 * * * *', $$SELECT public.invoke_ai_service('/v1/jobs/nudges/evaluate', 'cron-nudge-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$$);
-    PERFORM cron.schedule('ai-forecast-refresh', '0 */3 * * *', $$SELECT public.invoke_ai_service('/v1/jobs/forecast/run', 'cron-forecast-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24'));$$);
-    PERFORM cron.schedule('ai-aggregate-demand', '15 19 * * *', $$SELECT public.invoke_ai_service('/v1/jobs/aggregate-demand/run', 'cron-agg-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$$);
-    PERFORM cron.schedule('ai-forecast-accuracy', '30 19 * * *', $$SELECT public.invoke_ai_service('/v1/jobs/accuracy/run', 'cron-acc-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$$);
-    PERFORM cron.schedule('ai-weekly-retrain', '0 20 * * 0', $$SELECT public.invoke_ai_service('/v1/jobs/retrain/run', 'cron-retrain-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$$);
+    PERFORM cron.schedule('ai-matching-batch', '*/5 * * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/matching/run', 'cron-match-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$cron$);
+    PERFORM cron.schedule('ai-proactive-pools', '*/30 * * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/proactive/run', 'cron-proactive-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$cron$);
+    PERFORM cron.schedule('ai-nudges-eval', '*/10 * * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/nudges/evaluate', 'cron-nudge-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MI'));$cron$);
+    PERFORM cron.schedule('ai-forecast-refresh', '0 */3 * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/forecast/run', 'cron-forecast-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDDHH24'));$cron$);
+    PERFORM cron.schedule('ai-aggregate-demand', '15 19 * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/aggregate-demand/run', 'cron-agg-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$cron$);
+    PERFORM cron.schedule('ai-forecast-accuracy', '30 19 * * *', $cron$SELECT public.invoke_ai_service('/v1/jobs/accuracy/run', 'cron-acc-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$cron$);
+    PERFORM cron.schedule('ai-weekly-retrain', '0 20 * * 0', $cron$SELECT public.invoke_ai_service('/v1/jobs/retrain/run', 'cron-retrain-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD'));$cron$);
   END IF;
 EXCEPTION WHEN OTHERS THEN
   RAISE NOTICE 'Skipping pg_cron job registration: %', SQLERRM;
