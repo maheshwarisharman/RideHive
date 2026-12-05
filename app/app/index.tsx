@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '../src/lib/supabase';
+import { authService } from '../src/features/auth/authService';
+import { useAuthStore } from '../src/features/auth/authStore';
 import { colors, typography, spacing } from '../src/theme/tokens';
 
 export default function IndexScreen() {
@@ -9,14 +11,33 @@ export default function IndexScreen() {
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setChecking(false);
+    let active = true;
+
+    const routeFromSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!active) return;
+
       if (session) {
+        useAuthStore.getState().setSession(session);
+        await authService.fetchProfiles(session.user.id);
+        if (!active) return;
         router.replace('/(tabs)/home');
       } else {
-        router.replace('/(tabs)/home'); // Allow browsing or auth redirect
+        router.replace('/(auth)/sign-in');
       }
+
+      if (active) setChecking(false);
+    };
+
+    routeFromSession().catch(() => {
+      if (!active) return;
+      router.replace('/(auth)/sign-in');
+      setChecking(false);
     });
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (
