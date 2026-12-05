@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS public.fare_config (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+DROP TRIGGER IF EXISTS trg_fare_config_updated_at ON public.fare_config;
 CREATE TRIGGER trg_fare_config_updated_at
   BEFORE UPDATE ON public.fare_config
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
@@ -114,6 +115,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
+DROP TRIGGER IF EXISTS trg_ai_config_audit ON public.ai_config;
 CREATE TRIGGER trg_ai_config_audit
   AFTER INSERT OR UPDATE OR DELETE ON public.ai_config
   FOR EACH ROW EXECUTE FUNCTION public.audit_ai_config_change();
@@ -151,6 +153,7 @@ CREATE INDEX IF NOT EXISTS idx_ride_requests_status_window ON public.ride_reques
 CREATE INDEX IF NOT EXISTS idx_ride_requests_origin_geog ON public.ride_requests USING GIST (origin_geog);
 CREATE INDEX IF NOT EXISTS idx_ride_requests_dest_geog ON public.ride_requests USING GIST (destination_geog);
 
+DROP TRIGGER IF EXISTS trg_ride_requests_updated_at ON public.ride_requests;
 CREATE TRIGGER trg_ride_requests_updated_at
   BEFORE UPDATE ON public.ride_requests
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
@@ -500,60 +503,112 @@ ALTER TABLE public.nudges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matching_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.forecast_runs ENABLE ROW LEVEL SECURITY;
 
+-- Explicit table permissions for Supabase PostgREST roles
+GRANT SELECT ON public.academic_calendar_events, public.fare_config, public.ai_config TO authenticated;
+GRANT SELECT, INSERT ON public.fare_observations TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ride_requests TO authenticated;
+GRANT SELECT, UPDATE ON public.nudges TO authenticated;
+GRANT SELECT ON public.pools TO anon, authenticated;
+GRANT SELECT ON public.pool_members TO authenticated;
+
+-- Non-recursive RLS helpers (SECURITY DEFINER avoids infinite recursion between pools & pool_members)
+CREATE OR REPLACE FUNCTION public.is_pool_host(p_pool_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.pools p
+    WHERE p.id = p_pool_id AND p.host_id = p_user_id
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_pool_member(
+  p_pool_id uuid,
+  p_user_id uuid,
+  p_statuses text[] DEFAULT ARRAY['invited', 'pending', 'confirmed', 'joined']
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.pool_members pm
+    WHERE pm.pool_id = p_pool_id
+      AND pm.user_id = p_user_id
+      AND pm.status = ANY(p_statuses)
+  );
+$$;
+
 -- Reference data readable by authenticated users
+DROP POLICY IF EXISTS "Calendar readable by authenticated" ON public.academic_calendar_events;
 CREATE POLICY "Calendar readable by authenticated"
   ON public.academic_calendar_events FOR SELECT
   TO authenticated
   USING (true);
 
+DROP POLICY IF EXISTS "Fare config readable by authenticated" ON public.fare_config;
 CREATE POLICY "Fare config readable by authenticated"
   ON public.fare_config FOR SELECT
   TO authenticated
   USING (true);
 
+DROP POLICY IF EXISTS "Fare observations insertable by confirmed pool host" ON public.fare_observations;
 CREATE POLICY "Fare observations insertable by confirmed pool host"
   ON public.fare_observations FOR INSERT
   TO authenticated
   WITH CHECK (recorded_by = auth.uid());
 
+DROP POLICY IF EXISTS "Fare observations readable by recorder" ON public.fare_observations;
 CREATE POLICY "Fare observations readable by recorder"
   ON public.fare_observations FOR SELECT
   TO authenticated
   USING (recorded_by = auth.uid());
 
+DROP POLICY IF EXISTS "AI config readable by authenticated" ON public.ai_config;
 CREATE POLICY "AI config readable by authenticated"
   ON public.ai_config FOR SELECT
   TO authenticated
   USING (true);
 
 -- Ride requests: owner-only CRUD
+DROP POLICY IF EXISTS "Users read own ride requests" ON public.ride_requests;
 CREATE POLICY "Users read own ride requests"
   ON public.ride_requests FOR SELECT
   TO authenticated
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users insert own ride requests" ON public.ride_requests;
 CREATE POLICY "Users insert own ride requests"
   ON public.ride_requests FOR INSERT
   TO authenticated
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users update own ride requests" ON public.ride_requests;
 CREATE POLICY "Users update own ride requests"
   ON public.ride_requests FOR UPDATE
   TO authenticated
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users delete own ride requests" ON public.ride_requests;
 CREATE POLICY "Users delete own ride requests"
   ON public.ride_requests FOR DELETE
   TO authenticated
   USING (auth.uid() = user_id);
 
 -- Nudges: owner-only SELECT, limited opened_at update (state transitions go via RPC)
+DROP POLICY IF EXISTS "Users read own nudges" ON public.nudges;
 CREATE POLICY "Users read own nudges"
   ON public.nudges FOR SELECT
   TO authenticated
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users mark own nudges opened" ON public.nudges;
 CREATE POLICY "Users mark own nudges opened"
   ON public.nudges FOR UPDATE
   TO authenticated
@@ -562,6 +617,7 @@ CREATE POLICY "Users mark own nudges opened"
 
 -- Update pools SELECT policy to handle NULL host_id (suggested/matched), proposed invitations, blocks, women_only
 DROP POLICY IF EXISTS "Pools are viewable if not blocked by host" ON public.pools;
+DROP POLICY IF EXISTS "Pools are viewable by eligible users" ON public.pools;
 CREATE POLICY "Pools are viewable by eligible users"
   ON public.pools FOR SELECT
   TO anon, authenticated
@@ -588,32 +644,21 @@ CREATE POLICY "Pools are viewable by eligible users"
       auth.uid() IS NOT NULL
       AND (
         host_id = auth.uid()
-        OR EXISTS (
-          SELECT 1 FROM public.pool_members pm
-          WHERE pm.pool_id = pools.id AND pm.user_id = auth.uid()
-            AND pm.status IN ('invited', 'pending', 'confirmed', 'joined')
-        )
+        OR public.is_pool_member(pools.id, auth.uid())
       )
     )
   );
 
 -- Tighten pool_members SELECT policy: non-members see only aggregate counts on pools, never individual rows
 DROP POLICY IF EXISTS "Pool members viewable by members or pool host" ON public.pool_members;
+DROP POLICY IF EXISTS "Pool members viewable by self or confirmed co-members or host" ON public.pool_members;
 CREATE POLICY "Pool members viewable by self or confirmed co-members or host"
   ON public.pool_members FOR SELECT
   TO authenticated
   USING (
     user_id = auth.uid()
-    OR EXISTS (
-      SELECT 1 FROM public.pools p
-      WHERE p.id = pool_members.pool_id AND p.host_id = auth.uid()
-    )
-    OR EXISTS (
-      SELECT 1 FROM public.pool_members pm
-      WHERE pm.pool_id = pool_members.pool_id
-        AND pm.user_id = auth.uid()
-        AND pm.status IN ('confirmed', 'joined')
-    )
+    OR public.is_pool_host(pool_members.pool_id, auth.uid())
+    OR public.is_pool_member(pool_members.pool_id, auth.uid(), ARRAY['confirmed', 'joined'])
   );
 
 -- 8. HELPER FUNCTIONS & SECURITY DEFINER RPCS

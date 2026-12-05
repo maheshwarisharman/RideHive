@@ -168,13 +168,24 @@ def test_rls_isolation_and_ml_schema_lockdown(migrated_db: str) -> None:
             )
         conn.commit()
 
-        # User B (authenticated) cannot read User A's ride_requests
+        # User B cannot read User A's ride_requests; pools/pool_members avoid RLS recursion
         with conn.cursor() as cur:
             cur.execute("SET LOCAL ROLE authenticated")
             cur.execute("SELECT set_config('request.jwt.claim.sub', %s, true)", (user_b,))
             cur.execute("SELECT count(*) AS cnt FROM public.ride_requests")
             row = cur.fetchone()
             assert row is not None and row["cnt"] == 0
+
+            # Verify home/pool queries do NOT trigger RLS infinite recursion (42P17)
+            cur.execute("SELECT id, status, origin_kind, women_only FROM public.pools LIMIT 5")
+            cur.fetchall()
+            cur.execute(
+                "SELECT p.id, pm.user_id FROM public.pools p "
+                "LEFT JOIN public.pool_members pm ON pm.pool_id = p.id LIMIT 5"
+            )
+            cur.fetchall()
+            cur.execute("SELECT id, name, verified FROM public.locations LIMIT 5")
+            cur.fetchall()
 
             # authenticated cannot read ml.* tables
             with pytest.raises(InsufficientPrivilege):
