@@ -67,6 +67,7 @@ module = [
   "sklearn.*",
   "joblib.*",
   "matplotlib.*",
+  "pandas.*",
 ]
 ignore_missing_imports = true
 
