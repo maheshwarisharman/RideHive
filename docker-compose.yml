@@ -1,0 +1,39 @@
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    profiles: ["db", "all"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ridehive_test
+    ports:
+      - "54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    profiles: ["osrm", "all"]
+    volumes:
+      - ./osrm-data:/data
+    ports:
+      - "5000:5000"
+    # Pre-process once before starting (see docs/ai/runbook.md):
+    #   osrm-extract -p /opt/car.lua /data/northern-zone-latest.osm.pbf
+    #   osrm-partition /data/northern-zone-latest.osrm
+    #   osrm-customize /data/northern-zone-latest.osrm
+    command: osrm-routed --algorithm mld /data/northern-zone-latest.osrm
+
+  ai:
+    build:
+      context: ./services/ai
+    profiles: ["ai", "all"]
+    env_file:
+      - ./services/ai/.env
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgis

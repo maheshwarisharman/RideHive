@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ridehive-ai"
+version = "0.1.0"
+description = "RideHive AI service: demand forecasting, proactive pools, detour-aware matching, and nudges"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn[standard]==0.34.0",
+  "pydantic==2.10.4",
+  "pydantic-settings==2.7.1",
+  "httpx==0.28.1",
+  "psycopg[binary,pool]==3.2.3",
+  "numpy==2.2.1",
+  "pandas==2.2.3",
+  "scipy==1.15.0",
+  "scikit-learn==1.6.1",
+  "lightgbm==4.5.0",
+  "ortools==9.11.4210",
+  "pyyaml==6.0.2",
+  "joblib==1.4.2",
+  "structlog==24.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.3.4",
+  "pytest-asyncio==0.25.0",
+  "hypothesis==6.123.15",
+  "ruff==0.9.1",
+  "mypy==1.14.1",
+  "types-PyYAML==6.0.12.20241230",
+  "matplotlib==3.10.0",
+]
+
+[project.scripts]
+ridehive-ai = "ridehive_ai.cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ridehive_ai", "sim"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "sim", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = [
+  "lightgbm.*",
+  "ortools.*",
+  "scipy.*",
+  "sklearn.*",
+  "joblib.*",
+  "matplotlib.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
