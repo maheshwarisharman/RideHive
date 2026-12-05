@@ -52,6 +52,8 @@ import { formatPaise, formatRideTime } from '../../../src/lib/formatters';
 import { colors, radii, spacing, typography } from '../../../src/theme/tokens';
 import { RatingModal } from '../../../src/features/safety/RatingModal';
 import { ReportModal } from '../../../src/features/safety/ReportModal';
+import { aiService } from '../../../src/features/ai/aiService';
+import { aiStrings } from '../../../src/features/ai/strings';
 
 export default function PoolDetailScreen() {
   const router = useRouter();
@@ -102,6 +104,23 @@ export default function PoolDetailScreen() {
     setActionLoading(true);
     setToastMessage(null);
 
+    if (pool.status === 'suggested') {
+      const sugRes = await aiService.joinSuggestedPool(pool.id, null);
+      setActionLoading(false);
+      if (sugRes.success) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await loadPool();
+        Alert.alert(
+          'Pool Opened',
+          'You opened this suggested pool and are now the pool host.'
+        );
+      } else {
+        setToastMessage(sugRes.error || 'Failed to join suggested pool.');
+        setToastType('error');
+      }
+      return;
+    }
+
     const res = await poolLifecycleService.joinPool(pool.id);
     setActionLoading(false);
 
@@ -111,7 +130,7 @@ export default function PoolDetailScreen() {
 
       if (res.status === 'confirmed' || pool.joinMode === 'instant') {
         Alert.alert(
-          'Joined Pool! 🎉',
+          'Joined Pool',
           'Your seat is confirmed! Would you like to say hi in chat or view your rides?',
           [
             {
@@ -130,7 +149,7 @@ export default function PoolDetailScreen() {
         );
       } else {
         Alert.alert(
-          'Request Sent! ✉️',
+          'Request Sent',
           'Your request was sent to the host. You will receive a notification once approved.',
           [
             {
@@ -290,10 +309,22 @@ export default function PoolDetailScreen() {
   const isHost = pool.myRole === 'host';
   const isMember = pool.myRole === 'member' && pool.myStatus === 'confirmed';
   const isPending = pool.myRole === 'member' && pool.myStatus === 'pending';
+  const isSuggested = pool.status === 'suggested';
   const isOpen = pool.status === 'open';
-  const isBooked = pool.status === 'booked';
+  const isBooked = pool.status === 'booked' || pool.status === 'confirmed';
   const isCompleted = pool.status === 'completed';
   const isCancelled = pool.status === 'cancelled';
+
+  const lifecycleStage =
+    pool.status === 'suggested'
+      ? 'Suggested → Open → Confirmed'
+      : pool.status === 'open'
+        ? 'Open → Waiting for cab confirmation'
+        : isBooked
+          ? 'Confirmed → Cab booked'
+          : pool.status === 'completed'
+            ? 'Completed'
+            : pool.status.toUpperCase();
 
   const pendingRequests = isHost ? pool.members.filter((m: PoolMemberInfo) => m.status === 'pending') : [];
   const confirmedMembers = pool.members.filter((m: PoolMemberInfo) => m.status === 'confirmed');
@@ -336,9 +367,14 @@ export default function PoolDetailScreen() {
           <View style={styles.statusRow}>
             <StatusBadge status={pool.status} />
             <Text style={styles.joinModeText}>
+              {pool.originKind === 'system_suggested' ? `${aiStrings.suggestedTag} · ` : ''}
+              {pool.womenOnly ? `${aiStrings.womenOnlyBadge} · ` : ''}
               {pool.joinMode === 'instant' ? 'Instant join' : 'Host approval'}
             </Text>
           </View>
+          <Text style={[styles.joinModeText, { marginBottom: spacing.xs }]}>
+            Lifecycle: {lifecycleStage}
+          </Text>
 
           <Text style={styles.destTitle} numberOfLines={2}>
             {pool.destinationName}
@@ -509,9 +545,15 @@ export default function PoolDetailScreen() {
         {/* ACTION BUTTONS */}
         <View style={styles.actionsContainer}>
           {/* Guest / Non-member Action */}
-          {!isHost && !isMember && !isPending && isOpen && (
+          {!isHost && !isMember && !isPending && (isOpen || isSuggested) && (
             <Button
-              title={pool.joinMode === 'instant' ? 'Join Pool' : 'Request to Join'}
+              title={
+                isSuggested
+                  ? 'Open & Join Suggested Pool'
+                  : pool.joinMode === 'instant'
+                    ? 'Join Pool'
+                    : 'Request to Join'
+              }
               onPress={handleJoin}
               loading={actionLoading}
             />

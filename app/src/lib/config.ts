@@ -25,4 +25,10 @@ export const config = {
     defaultRouteCorridorRadiusM: 1000,
     maxTimeWindowMinutes: 60,
   },
+  features: {
+    aiInsightsEnabled:
+      typeof __DEV__ !== 'undefined'
+        ? __DEV__ || process.env.EXPO_PUBLIC_ENABLE_AI_INSIGHTS === 'true'
+        : process.env.EXPO_PUBLIC_ENABLE_AI_INSIGHTS === 'true',
+  },
 };

@@ -107,6 +107,13 @@ function getNotificationDetails(notif: NotificationItem): {
         route: '/pool/[id]',
         params: { id: p.pool_id },
       };
+    case 'pool_proposal':
+      return {
+        title: 'Pool Proposal Ready',
+        body: `We found a pool to ${p.destination_name || 'your destination'}. Tap to review and accept.`,
+        route: '/proposal/[id]',
+        params: { id: p.pool_id },
+      };
     default:
       return {
         title: 'RideHive Notification',

@@ -23,12 +23,22 @@ export interface BlockedUserItem {
   createdAt: string;
 }
 
+export interface SuppressedRouteEntry {
+  hotspot_id: string | null;
+  direction: string;
+  label?: string;
+}
+
 export interface NotificationPrefs {
   pool_updates: boolean;
   chat_messages: boolean;
   departure_reminders: boolean;
   ride_alerts: boolean;
   payment_updates: boolean;
+  nudge_join_suggested: boolean;
+  nudge_shift_departure: boolean;
+  nudge_invite_open: boolean;
+  suppressed_routes: SuppressedRouteEntry[];
 }
 
 export const safetyService = {
@@ -169,6 +179,10 @@ export const safetyService = {
       departure_reminders: true,
       ride_alerts: true,
       payment_updates: true,
+      nudge_join_suggested: true,
+      nudge_shift_departure: true,
+      nudge_invite_open: true,
+      suppressed_routes: [],
     };
 
     try {
@@ -189,6 +203,10 @@ export const safetyService = {
         departure_reminders: data.departure_reminders ?? true,
         ride_alerts: data.ride_alerts ?? true,
         payment_updates: data.payment_updates ?? true,
+        nudge_join_suggested: data.nudge_join_suggested ?? true,
+        nudge_shift_departure: data.nudge_shift_departure ?? true,
+        nudge_invite_open: data.nudge_invite_open ?? true,
+        suppressed_routes: Array.isArray(data.suppressed_routes) ? data.suppressed_routes : [],
       };
     } catch {
       return defaultPrefs;
@@ -335,5 +353,27 @@ export const safetyService = {
     } catch (err) {
       return { success: false, error: err };
     }
+  },
+
+  async restoreSuppressedRoute(
+    entry: SuppressedRouteEntry,
+    currentRoutes: SuppressedRouteEntry[]
+  ): Promise<{ success: boolean; nextRoutes: SuppressedRouteEntry[] }> {
+    const nextRoutes = currentRoutes.filter(
+      (r) => !(r.hotspot_id === entry.hotspot_id && r.direction === entry.direction)
+    );
+    const res = await safetyService.updateNotificationPrefs({ suppressed_routes: nextRoutes });
+    return { success: res.success, nextRoutes };
+  },
+
+  async updateWomenOnlyEligible(eligible: boolean): Promise<boolean> {
+    const { data: userRes } = await supabase.auth.getUser();
+    const user = userRes?.user;
+    if (!user) return false;
+    const { error } = await supabase
+      .from('profiles')
+      .update({ women_only_eligible: eligible })
+      .eq('id', user.id);
+    return !error;
   },
 };

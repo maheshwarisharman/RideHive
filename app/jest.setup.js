@@ -1,8 +1,63 @@
-// Mock react-native-reanimated
-jest.mock('react-native-reanimated', () => {
-  const Reanimated = require('react-native-reanimated/mock');
-  Reanimated.default.call = () => {};
-  return Reanimated;
+// Mock react-native-worklets & react-native-reanimated
+jest.mock('react-native-worklets', () => ({
+  createSerializable: (v) => v,
+  createWorkletRuntime: () => ({}),
+  runOnJS: (fn) => fn,
+  runOnRuntime: () => () => {},
+  runOnUI: (fn) => fn,
+  scheduleOnRN: (fn, ...args) => fn(...args),
+  scheduleOnUI: (fn, ...args) => fn(...args),
+}));
+
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: {
+    call: () => {},
+    createAnimatedComponent: (c) => c,
+    View: 'Animated.View',
+    Text: 'Animated.Text',
+    ScrollView: 'Animated.ScrollView',
+  },
+  useSharedValue: (v) => ({ value: v }),
+  useDerivedValue: (fn) => ({ value: fn() }),
+  useAnimatedStyle: (fn) => fn(),
+  useAnimatedReaction: () => {},
+  cancelAnimation: () => {},
+  withTiming: (v) => v,
+  withSpring: (v) => v,
+  withDelay: (_d, v) => v,
+  withRepeat: (v) => v,
+  withSequence: (...vals) => vals[vals.length - 1],
+  Easing: {
+    linear: (v) => v,
+    ease: (v) => v,
+    quad: (v) => v,
+    cubic: (v) => v,
+    in: () => (v) => v,
+    out: () => (v) => v,
+    inOut: () => (v) => v,
+    bezier: () => (v) => v,
+  },
+  FadeIn: { duration: () => ({}) },
+  FadeOut: { duration: () => ({}) },
+  Layout: {},
+}));
+
+jest.mock('@gorhom/bottom-sheet', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const BottomSheet = React.forwardRef(({ children, ...props }, _ref) =>
+    React.createElement(View, props, children)
+  );
+  BottomSheet.displayName = 'BottomSheet';
+  return {
+    __esModule: true,
+    default: BottomSheet,
+    BottomSheetView: ({ children, ...props }) => React.createElement(View, props, children),
+    BottomSheetScrollView: ({ children, ...props }) => React.createElement(View, props, children),
+    BottomSheetBackdrop: (props) => React.createElement(View, props),
+    BottomSheetModalProvider: ({ children }) => React.createElement(View, null, children),
+  };
 });
 
 // Mock expo-secure-store

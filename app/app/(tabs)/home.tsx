@@ -24,6 +24,14 @@ import {
 } from '../../src/components/ui';
 import { searchService } from '../../src/features/search/searchService';
 import { useAuthStore } from '../../src/features/auth/authStore';
+import {
+  aiService,
+  NudgeRecord,
+  SuggestedPoolCardItem,
+} from '../../src/features/ai/aiService';
+import { SuggestedPoolsSection } from '../../src/features/ai/SuggestedPoolsSection';
+import { NudgeBottomSheet } from '../../src/features/ai/NudgeBottomSheet';
+import { renderNudgeCopy } from '../../src/features/ai/nudgeTemplates';
 import { formatPaise, formatRideTime } from '../../src/lib/formatters';
 import { colors, radii, spacing, typography } from '../../src/theme/tokens';
 
@@ -34,22 +42,46 @@ export default function HomeScreen() {
 
   const [nextRide, setNextRide] = useState<any | null>(null);
   const [leavingSoon, setLeavingSoon] = useState<any[]>([]);
+  const [suggestedPools, setSuggestedPools] = useState<SuggestedPoolCardItem[]>([]);
+  const [suggestedLoading, setSuggestedLoading] = useState<boolean>(true);
+  const [suggestedError, setSuggestedError] = useState<string | null>(null);
+  const [activeNudge, setActiveNudge] = useState<NudgeRecord | null>(null);
+  const [nudgeSheetVisible, setNudgeSheetVisible] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
+    setSuggestedLoading(true);
+    setSuggestedError(null);
     if (user?.id) {
-      const ride = await searchService.fetchNextRide(user.id);
+      const [ride, nudges] = await Promise.all([
+        searchService.fetchNextRide(user.id),
+        aiService.fetchActiveNudges(user.id),
+      ]);
       setNextRide(ride);
+      setActiveNudge(nudges[0] || null);
     }
-    const soonPools = await searchService.fetchLeavingSoonPools(4, user?.id);
+    const [soonPools, suggestedRes] = await Promise.all([
+      searchService.fetchLeavingSoonPools(4, user?.id),
+      aiService.fetchSuggestedForYouPools(user?.id, false, 3),
+    ]);
     setLeavingSoon(soonPools);
+    setSuggestedPools(suggestedRes.pools);
+    setSuggestedError(suggestedRes.error);
+    setSuggestedLoading(false);
     setLoading(false);
   }, [user?.id]);
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    if (!user?.id) return;
+    const unsubscribe = aiService.subscribeToNudges(user.id, (nudge) => {
+      setActiveNudge(nudge);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [loadData, user?.id]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -125,7 +157,7 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Create a pool CTA */}
+        {/* Create a pool & Request a ride CTA */}
         <Animated.View entering={FadeInDown.delay(130).duration(460)}>
           <Card style={styles.createCard} variant="flat">
             <View style={styles.createRow}>
@@ -144,8 +176,43 @@ export default function HomeScreen() {
                 onPress={() => router.push('/modals/create-pool')}
               />
             </View>
+            <Button
+              title="Request flexible match"
+              variant="secondary"
+              size="sm"
+              onPress={() => router.push('/modals/create-request')}
+              style={{ marginTop: spacing.md }}
+            />
           </Card>
         </Animated.View>
+
+        {/* Active in-app Nudge Banner */}
+        {activeNudge && (
+          <Card
+            variant="outlined"
+            style={{ marginBottom: spacing.lg, padding: spacing.md }}
+            onPress={() => setNudgeSheetVisible(true)}
+          >
+            <Text style={{ ...typography.caption, color: colors.success, fontWeight: '700' }}>
+              {renderNudgeCopy(activeNudge.payload).savingBadge}
+            </Text>
+            <Text style={{ ...typography.bodyMedium, color: colors.textPrimary, marginTop: 2 }}>
+              {renderNudgeCopy(activeNudge.payload).headline}
+            </Text>
+            <Text style={{ ...typography.captionRegular, color: colors.textSecondary, marginTop: 2 }}>
+              {renderNudgeCopy(activeNudge.payload).body}
+            </Text>
+          </Card>
+        )}
+
+        {/* Suggested for you */}
+        <SuggestedPoolsSection
+          pools={suggestedPools}
+          loading={suggestedLoading}
+          error={suggestedError}
+          onRetry={loadData}
+          onSelectPool={(poolId) => router.push({ pathname: '/pool/[id]', params: { id: poolId } })}
+        />
 
         {/* 2. LEAVING SOON */}
         <View style={styles.section}>
@@ -267,6 +334,26 @@ export default function HomeScreen() {
           </Card>
         </View>
       </ScrollView>
+      <NudgeBottomSheet
+        visible={nudgeSheetVisible}
+        nudge={activeNudge}
+        onClose={() => setNudgeSheetVisible(false)}
+        onAccept={async (n) => {
+          const res = await aiService.acceptNudge(n.id);
+          if (res.status === 'accepted') {
+            setActiveNudge(null);
+            await loadData();
+            if (res.poolId) {
+              router.push({ pathname: '/pool/[id]', params: { id: res.poolId } });
+            }
+          }
+          return res;
+        }}
+        onDismiss={async (n, suppressRoute) => {
+          await aiService.dismissNudge(n.id, suppressRoute);
+          setActiveNudge(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

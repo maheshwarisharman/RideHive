@@ -5,7 +5,7 @@
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -16,6 +16,8 @@ export interface Database {
           branch: string | null;
           batch: number | null;
           privacy_mode: 'cohort' | 'masked' | 'full';
+          women_only_eligible: boolean;
+          is_internal: boolean;
           ride_count: number;
           rating_avg: number;
           rating_count: number;
@@ -29,6 +31,8 @@ export interface Database {
           branch?: string | null;
           batch?: number | null;
           privacy_mode?: 'cohort' | 'masked' | 'full';
+          women_only_eligible?: boolean;
+          is_internal?: boolean;
           ride_count?: number;
           rating_avg?: number;
           rating_count?: number;
@@ -42,12 +46,15 @@ export interface Database {
           branch?: string | null;
           batch?: number | null;
           privacy_mode?: 'cohort' | 'masked' | 'full';
+          women_only_eligible?: boolean;
+          is_internal?: boolean;
           ride_count?: number;
           rating_avg?: number;
           rating_count?: number;
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       profile_private: {
         Row: {
@@ -77,6 +84,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       locations: {
         Row: {
@@ -109,6 +117,7 @@ export interface Database {
           longitude?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       pools: {
         Row: {
@@ -129,7 +138,27 @@ export interface Database {
           total_seats: number;
           seats_taken: number;
           join_mode: 'instant' | 'approval';
-          status: 'open' | 'closed' | 'booked' | 'completed' | 'cancelled' | 'expired';
+          status:
+            | 'suggested'
+            | 'proposed'
+            | 'open'
+            | 'closed'
+            | 'confirmed'
+            | 'booked'
+            | 'departed'
+            | 'completed'
+            | 'cancelled'
+            | 'expired';
+          origin_kind: 'user_created' | 'system_suggested' | 'system_matched';
+          women_only: boolean;
+          window_start: string | null;
+          window_end: string | null;
+          proposal_expires_at: string | null;
+          estimated_total_fare_paise: number | null;
+          forecast_id: string | null;
+          matching_run_id: string | null;
+          hotspot_id: string | null;
+          direction: 'from_campus' | 'to_campus' | 'other' | null;
           note: string | null;
           estimated_fare_min: number;
           estimated_fare_max: number;
@@ -198,32 +227,52 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       pool_members: {
         Row: {
           id: string;
           pool_id: string;
           user_id: string;
+          request_id: string | null;
           role: 'host' | 'member';
-          status: 'pending' | 'confirmed' | 'left' | 'removed';
+          status: 'invited' | 'pending' | 'confirmed' | 'joined' | 'declined' | 'left' | 'removed';
+          seats: number;
+          detour_minutes: number | null;
+          shift_minutes: number | null;
+          solo_fare_estimate_paise: number | null;
+          share_estimate_paise: number | null;
           joined_at: string;
         };
         Insert: {
           id?: string;
           pool_id: string;
           user_id: string;
+          request_id?: string | null;
           role?: 'host' | 'member';
-          status?: 'pending' | 'confirmed' | 'left' | 'removed';
+          status?: 'invited' | 'pending' | 'confirmed' | 'joined' | 'declined' | 'left' | 'removed';
+          seats?: number;
+          detour_minutes?: number | null;
+          shift_minutes?: number | null;
+          solo_fare_estimate_paise?: number | null;
+          share_estimate_paise?: number | null;
           joined_at?: string;
         };
         Update: {
           id?: string;
           pool_id?: string;
           user_id?: string;
+          request_id?: string | null;
           role?: 'host' | 'member';
-          status?: 'pending' | 'confirmed' | 'left' | 'removed';
+          status?: 'invited' | 'pending' | 'confirmed' | 'joined' | 'declined' | 'left' | 'removed';
+          seats?: number;
+          detour_minutes?: number | null;
+          shift_minutes?: number | null;
+          solo_fare_estimate_paise?: number | null;
+          share_estimate_paise?: number | null;
           joined_at?: string;
         };
+        Relationships: [];
       };
       pool_messages: {
         Row: {
@@ -250,6 +299,7 @@ export interface Database {
           kind?: 'user' | 'system';
           created_at?: string;
         };
+        Relationships: [];
       };
       settlements: {
         Row: {
@@ -285,6 +335,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       ride_alerts: {
         Row: {
@@ -332,6 +383,7 @@ export interface Database {
           active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       notifications: {
         Row: {
@@ -358,6 +410,7 @@ export interface Database {
           read_at?: string | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       device_tokens: {
         Row: {
@@ -381,6 +434,7 @@ export interface Database {
           device_type?: 'ios' | 'android' | 'web';
           updated_at?: string;
         };
+        Relationships: [];
       };
       notification_prefs: {
         Row: {
@@ -390,6 +444,10 @@ export interface Database {
           departure_reminders: boolean;
           ride_alerts: boolean;
           payment_updates: boolean;
+          nudge_join_suggested: boolean;
+          nudge_shift_departure: boolean;
+          nudge_invite_open: boolean;
+          suppressed_routes: Json;
           updated_at: string;
         };
         Insert: {
@@ -410,6 +468,7 @@ export interface Database {
           payment_updates?: boolean;
           updated_at?: string;
         };
+        Relationships: [];
       };
       reports: {
         Row: {
@@ -439,6 +498,7 @@ export interface Database {
           details?: string | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       blocks: {
         Row: {
@@ -459,6 +519,7 @@ export interface Database {
           blocked_id?: string;
           created_at?: string;
         };
+        Relationships: [];
       };
       ratings: {
         Row: {
@@ -485,6 +546,7 @@ export interface Database {
           score?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       demand_events: {
         Row: {
@@ -517,6 +579,7 @@ export interface Database {
           results_count?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       app_config: {
         Row: {
@@ -534,6 +597,84 @@ export interface Database {
           value?: Json;
           description?: string | null;
         };
+        Relationships: [];
+      };
+      ride_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          origin_name: string;
+          origin_latitude: number;
+          origin_longitude: number;
+          destination_name: string;
+          destination_latitude: number;
+          destination_longitude: number;
+          preferred_departure: string;
+          earliest_departure: string;
+          latest_departure: string;
+          flexibility_minutes: number;
+          seats: number;
+          women_only_required: boolean;
+          status: 'open' | 'proposed' | 'matched' | 'cancelled' | 'expired';
+          hotspot_id: string | null;
+          other_cell: string | null;
+          direction: 'from_campus' | 'to_campus' | 'other';
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          origin_name: string;
+          destination_name: string;
+          preferred_departure: string;
+          earliest_departure: string;
+          latest_departure: string;
+          flexibility_minutes?: number;
+          seats?: number;
+          women_only_required?: boolean;
+          status?: 'open' | 'proposed' | 'matched' | 'cancelled' | 'expired';
+        };
+        Update: {
+          status?: 'open' | 'proposed' | 'matched' | 'cancelled' | 'expired';
+          preferred_departure?: string;
+          earliest_departure?: string;
+          latest_departure?: string;
+        };
+        Relationships: [];
+      };
+      nudges: {
+        Row: {
+          id: string;
+          user_id: string;
+          type: 'join_suggested_pool' | 'shift_departure' | 'invite_to_open_pool';
+          status: 'created' | 'sent' | 'opened' | 'accepted' | 'dismissed' | 'expired' | 'invalidated';
+          payload: Json;
+          pool_id: string | null;
+          request_id: string | null;
+          hotspot_id: string | null;
+          direction: 'from_campus' | 'to_campus' | 'other' | null;
+          expires_at: string;
+          sent_at: string | null;
+          opened_at: string | null;
+          resolved_at: string | null;
+          algo_version: string;
+          model_version_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          type: 'join_suggested_pool' | 'shift_departure' | 'invite_to_open_pool';
+          payload: Json;
+          expires_at: string;
+          algo_version: string;
+        };
+        Update: {
+          status?: 'created' | 'sent' | 'opened' | 'accepted' | 'dismissed' | 'expired' | 'invalidated';
+          opened_at?: string | null;
+        };
+        Relationships: [];
       };
     };
     Functions: {
@@ -671,4 +812,4 @@ export interface Database {
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
-}
+};

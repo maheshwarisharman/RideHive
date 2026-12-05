@@ -3,9 +3,12 @@ import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 
 export type BadgeStatus =
+  | 'suggested'
+  | 'proposed'
   | 'open'
   | 'closed'
   | 'booked'
+  | 'departed'
   | 'completed'
   | 'cancelled'
   | 'expired'
@@ -21,6 +24,18 @@ export interface StatusBadgeProps {
 
 const statusConfig: Record<BadgeStatus, { label: string; bg: string; text: string; dot: string }> =
   {
+    suggested: {
+      label: 'Suggested',
+      bg: '#E5EFEE',
+      text: colors.info,
+      dot: colors.info,
+    },
+    proposed: {
+      label: 'Proposed',
+      bg: '#FFF8E6',
+      text: '#B7791F',
+      dot: '#B7791F',
+    },
     open: {
       label: 'Open',
       bg: colors.mint,
@@ -35,6 +50,12 @@ const statusConfig: Record<BadgeStatus, { label: string; bg: string; text: strin
     },
     booked: {
       label: 'Cab booked',
+      bg: '#E5EFEE',
+      text: colors.info,
+      dot: colors.info,
+    },
+    departed: {
+      label: 'Departed',
       bg: '#E5EFEE',
       text: colors.info,
       dot: colors.info,
