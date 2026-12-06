@@ -3,19 +3,17 @@ import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 import Animated, {
   cancelAnimation,
   Easing,
-  interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { colors, typography } from '../../theme/tokens';
-import { HiveMark, type SplashMotion } from './HiveMark';
+import { CampusRide, type SplashMotion } from './CampusRide';
 
 export const splashTiming = {
   minVisibleMs: 2300,
@@ -24,7 +22,6 @@ export const splashTiming = {
 } as const;
 
 const WORD = 'RideHive';
-const STOPS = ['Hostel', 'Main Gate', 'Gurugram'] as const;
 
 export function campusGreeting(date: Date) {
   const hour = date.getHours();
@@ -104,126 +101,6 @@ function Letter({
         {char}
       </Text>
     </Animated.View>
-  );
-}
-
-function SignatureTrack({ motion }: { motion: SplashMotion }) {
-  const line = useSharedValue(motion === 'reduced' ? 1 : 0);
-  const bead = useSharedValue(motion === 'reduced' ? 1 : 0);
-  const beadOn = useSharedValue(motion === 'reduced' ? 1 : 0);
-  const trackWidth = useSharedValue(180);
-
-  useEffect(() => {
-    if (motion === 'reduced') {
-      line.value = 1;
-      bead.value = 1;
-      beadOn.value = 1;
-      return;
-    }
-
-    line.value = withDelay(1240, withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }));
-    beadOn.value = withDelay(1720, withTiming(1, { duration: 160 }));
-    bead.value = withDelay(
-      1760,
-      withRepeat(withTiming(1, { duration: 1280, easing: Easing.inOut(Easing.quad) }), -1, true)
-    );
-
-    return () => {
-      cancelAnimation(line);
-      cancelAnimation(bead);
-      cancelAnimation(beadOn);
-    };
-  }, [bead, beadOn, line, motion]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    width: `${line.value * 100}%`,
-  }));
-
-  const beadStyle = useAnimatedStyle(() => ({
-    opacity: beadOn.value,
-    transform: [{ translateX: bead.value * trackWidth.value }],
-  }));
-
-  return (
-    <View
-      style={styles.signature}
-      onLayout={(event) => {
-        trackWidth.value = event.nativeEvent.layout.width;
-      }}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View style={styles.signatureRail} />
-      <Animated.View style={[styles.signatureFill, fillStyle]} />
-      <Animated.View style={[styles.signatureBead, beadStyle]}>
-        <View style={styles.signatureCore} />
-      </Animated.View>
-    </View>
-  );
-}
-
-function RouteStop({
-  label,
-  delay,
-  motion,
-}: {
-  label: string;
-  delay: number;
-  motion: SplashMotion;
-}) {
-  const lit = useSharedValue(motion === 'reduced' ? 1 : 0);
-
-  useEffect(() => {
-    if (motion === 'reduced') {
-      lit.value = 1;
-      return;
-    }
-    lit.value = withDelay(delay, withSpring(1, { damping: 10, stiffness: 200, mass: 0.55 }));
-    return () => cancelAnimation(lit);
-  }, [delay, lit, motion]);
-
-  const dotStyle = useAnimatedStyle(() => ({
-    opacity: 0.55 + lit.value * 0.45,
-    transform: [{ scale: 0.72 + lit.value * 0.28 }],
-    backgroundColor: interpolateColor(lit.value, [0, 1], [colors.pine, colors.lime]),
-    borderColor: interpolateColor(lit.value, [0, 1], ['rgba(244, 243, 237, 0.55)', colors.lime]),
-  }));
-
-  return (
-    <View style={styles.stop}>
-      <Animated.View style={[styles.dot, dotStyle]} />
-      <Text style={styles.stopLabel} maxFontSizeMultiplier={1.2} numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function CampusRoute({ motion }: { motion: SplashMotion }) {
-  const line = useSharedValue(motion === 'reduced' ? 1 : 0);
-
-  useEffect(() => {
-    if (motion === 'reduced') {
-      line.value = 1;
-      return;
-    }
-    line.value = withDelay(1560, withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }));
-    return () => cancelAnimation(line);
-  }, [line, motion]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    width: `${line.value * 100}%`,
-  }));
-
-  return (
-    <View style={styles.route}>
-      <View style={styles.routeTrack}>
-        <Animated.View style={[styles.routeFill, fillStyle]} />
-      </View>
-      {STOPS.map((label, index) => (
-        <RouteStop key={label} label={label} delay={1620 + index * 160} motion={motion} />
-      ))}
-    </View>
   );
 }
 
@@ -326,7 +203,7 @@ export function SplashScreen({
               {greeting}
             </Text>
           </Rise>
-          <HiveMark motion={motion} />
+          <CampusRide motion={motion} />
           <View
             accessible
             accessibilityRole="header"
@@ -337,16 +214,14 @@ export function SplashScreen({
               <Letter key={`${char}-${index}`} char={char} index={index} motion={motion} />
             ))}
           </View>
-          <SignatureTrack motion={motion} />
-          <Rise delay={1460} motion={motion}>
+          <Rise delay={900} motion={motion}>
             <Text style={styles.tagline} maxFontSizeMultiplier={1.25}>
               Pool a cab across campus.
             </Text>
           </Rise>
         </View>
 
-        <Rise delay={1180} motion={motion} style={styles.footer}>
-          <CampusRoute motion={motion} />
+        <Rise delay={1040} motion={motion} style={styles.footer}>
           <View style={styles.universityRow}>
             <View style={styles.tick} />
             <Text style={styles.university} maxFontSizeMultiplier={1.2}>
@@ -413,89 +288,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: 'rgba(244, 243, 237, 0.74)',
-    textAlign: 'center',
-  },
-  signature: {
-    width: 180,
-    height: 18,
-    marginTop: 12,
-    justifyContent: 'center',
-  },
-  signatureRail: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 8,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: 'rgba(244, 243, 237, 0.18)',
-  },
-  signatureFill: {
-    position: 'absolute',
-    left: 0,
-    top: 8,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.lime,
-  },
-  signatureBead: {
-    position: 'absolute',
-    left: -8,
-    top: 1,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#081614',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.28,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  signatureCore: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.pine,
-  },
-  route: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 22,
-  },
-  routeTrack: {
-    position: 'absolute',
-    top: 5,
-    left: '16.5%',
-    right: '16.5%',
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: 'rgba(244, 243, 237, 0.16)',
-    overflow: 'hidden',
-  },
-  routeFill: {
-    height: 2,
-    backgroundColor: colors.lime,
-  },
-  stop: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 1.5,
-  },
-  stopLabel: {
-    marginTop: 8,
-    fontFamily: typography.caption.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    color: 'rgba(244, 243, 237, 0.78)',
     textAlign: 'center',
   },
   universityRow: {

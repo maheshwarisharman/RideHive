@@ -1,9 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import {
-  FlexibilityControl,
-  computeDepartureWindow,
-} from '../FlexibilityControl';
+import { FlexibilityControl, computeDepartureWindow } from '../FlexibilityControl';
 import { NudgeBottomSheet } from '../NudgeBottomSheet';
 import { SuggestedPoolsSection } from '../SuggestedPoolsSection';
 import { renderNudgeCopy } from '../nudgeTemplates';
@@ -32,7 +29,8 @@ jest.mock('../../auth/authStore', () => ({
 
 jest.mock('../../maps/LocationPicker', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
-  const { TouchableOpacity, Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { TouchableOpacity, Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
   return {
     LocationPicker: ({
       onSelect,

@@ -1,6 +1,9 @@
 import { SuggestionCandidate, rankSuggestions } from '../suggestRanking';
 
-function pool(overrides: Partial<SuggestionCandidate> & Pick<SuggestionCandidate, 'id' | 'destinationName' | 'departsAt'>): SuggestionCandidate {
+function pool(
+  overrides: Partial<SuggestionCandidate> &
+    Pick<SuggestionCandidate, 'id' | 'destinationName' | 'departsAt'>
+): SuggestionCandidate {
   return {
     originName: 'BML Munjal University Main Gate',
     originLatitude: 28.24765,
@@ -125,6 +128,57 @@ describe('rankSuggestions', () => {
     );
 
     expect(ranked.map((row) => row.pool.id)).toEqual(['iffco', 'igi', 'cyber']);
+    expect(ranked[0].matchReason).toBe('Matches your open ride request');
+  });
+
+  it('keeps one card when two pools are the same place under different names', () => {
+    const ranked = rankSuggestions(
+      [
+        pool({
+          id: 'cyber-evening',
+          destinationName: 'Cyber Hub',
+          departsAt: new Date(2026, 11, 7, 19, 8, 0).toISOString(),
+          destinationLatitude: 28.495,
+          destinationLongitude: 77.089,
+        }),
+        pool({
+          id: 'cyber-morning',
+          destinationName: 'DLF Cyber Hub / Cyber City, Gurugram',
+          departsAt: new Date(2026, 11, 7, 9, 10, 0).toISOString(),
+          destinationLatitude: 28.495,
+          destinationLongitude: 77.089,
+        }),
+        pool({
+          id: 'igi',
+          destinationName: 'IGI Airport Terminal 3 (T3)',
+          departsAt: new Date(2026, 11, 7, 8, 30, 0).toISOString(),
+          destinationLatitude: 28.55616,
+          destinationLongitude: 77.08638,
+        }),
+        pool({
+          id: 'huda',
+          destinationName: 'Millennium City Centre Gurugram Metro (HUDA City Centre)',
+          departsAt: new Date(2026, 11, 7, 9, 50, 0).toISOString(),
+          destinationLatitude: 28.45927,
+          destinationLongitude: 77.07268,
+        }),
+      ],
+      [
+        {
+          hotspotId: null,
+          direction: 'from_campus',
+          destinationName: 'Cyber Hub',
+          destinationLatitude: 28.495,
+          destinationLongitude: 77.089,
+          preferredDeparture: new Date(2026, 11, 7, 19, 9, 0).toISOString(),
+          status: 'open',
+        },
+      ],
+      now,
+      3
+    );
+
+    expect(ranked.map((row) => row.pool.id)).toEqual(['cyber-evening', 'igi', 'huda']);
     expect(ranked[0].matchReason).toBe('Matches your open ride request');
   });
 

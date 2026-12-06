@@ -1,16 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  Search,
-  Plus,
-  MapPin,
-  ArrowRight,
-  Clock,
-  Star,
-  GraduationCap,
-  CarFront,
-} from 'lucide-react-native';
+import { Search, Plus, GraduationCap, CarFront } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
@@ -18,8 +9,6 @@ import {
   Button,
   StatusBadge,
   SeatIndicator,
-  ListRow,
-  Avatar,
   Skeleton,
 } from '../../src/components/ui';
 import { searchService } from '../../src/features/search/searchService';
@@ -298,77 +287,6 @@ export default function HomeScreen() {
             </Card>
           )}
         </View>
-
-        {/* 3. POPULAR DESTINATIONS */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Popular destinations</Text>
-          <Card style={styles.listCard} variant="outlined">
-            <ListRow
-              title="IGI Airport Terminal 3"
-              subtitle="International & Domestic Hub"
-              leading={<MapPin size={20} color={colors.textSecondary} />}
-              showChevron
-              onPress={() =>
-                router.push({
-                  pathname: '/modals/search',
-                  params: {
-                    destName: 'IGI Airport Terminal 3 (T3)',
-                    destLat: '28.55616',
-                    destLng: '77.08638',
-                  },
-                })
-              }
-            />
-            <ListRow
-              title="Millennium City Centre Metro"
-              subtitle="Yellow Line · Gurugram (HUDA)"
-              leading={<MapPin size={20} color={colors.textSecondary} />}
-              showChevron
-              onPress={() =>
-                router.push({
-                  pathname: '/modals/search',
-                  params: {
-                    destName: 'Millennium City Centre Gurugram Metro',
-                    destLat: '28.45927',
-                    destLng: '77.07268',
-                  },
-                })
-              }
-            />
-            <ListRow
-              title="New Delhi Railway Station (NDLS)"
-              subtitle="Paharganj / Ajmeri Gate"
-              leading={<MapPin size={20} color={colors.textSecondary} />}
-              showChevron
-              onPress={() =>
-                router.push({
-                  pathname: '/modals/search',
-                  params: {
-                    destName: 'New Delhi Railway Station (NDLS)',
-                    destLat: '28.64290',
-                    destLng: '77.21950',
-                  },
-                })
-              }
-            />
-            <ListRow
-              title="DLF Cyber Hub"
-              subtitle="Cyber City, Gurugram"
-              leading={<MapPin size={20} color={colors.textSecondary} />}
-              showChevron
-              onPress={() =>
-                router.push({
-                  pathname: '/modals/search',
-                  params: {
-                    destName: 'DLF Cyber Hub / Cyber City',
-                    destLat: '28.49500',
-                    destLng: '77.08900',
-                  },
-                })
-              }
-            />
-          </Card>
-        </View>
       </ScrollView>
       <NudgeBottomSheet
         visible={nudgeSheetVisible}
@@ -614,9 +532,5 @@ const styles = StyleSheet.create({
   noPoolsText: {
     ...typography.captionRegular,
     color: colors.textSecondary,
-  },
-  listCard: {
-    padding: 0,
-    overflow: 'hidden',
   },
 });

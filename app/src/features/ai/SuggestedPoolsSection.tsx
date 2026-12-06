@@ -56,11 +56,7 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
           </Card>
         </View>
       ) : error ? (
-        <ErrorState
-          title={aiStrings.suggestedErrorTitle}
-          message={error}
-          onRetry={onRetry}
-        />
+        <ErrorState title={aiStrings.suggestedErrorTitle} message={error} onRetry={onRetry} />
       ) : pools.length === 0 ? (
         <Card variant="flat" style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>{aiStrings.suggestedEmptyTitle}</Text>
@@ -69,7 +65,8 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
       ) : (
         <View>
           {pools.map((pool) => {
-            const isSuggested = pool.originKind === 'system_suggested' || pool.status === 'suggested';
+            const isSuggested =
+              pool.originKind === 'system_suggested' || pool.status === 'suggested';
             return (
               <Card
                 key={pool.id}
@@ -105,7 +102,9 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
                     ? `${formatRideTime(pool.windowStart)} – ${formatRideTime(pool.windowEnd)}`
                     : `Departs around ${formatRideTime(pool.departsAt)}`}
                 </Text>
-                {pool.matchReason ? <Text style={styles.reasonText}>{pool.matchReason}</Text> : null}
+                {pool.matchReason ? (
+                  <Text style={styles.reasonText}>{pool.matchReason}</Text>
+                ) : null}
 
                 <View style={styles.footer}>
                   <View>

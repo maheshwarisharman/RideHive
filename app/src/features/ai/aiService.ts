@@ -336,15 +336,17 @@ export const aiService = {
           .in('status', ['open', 'proposed', 'matched', 'cancelled'])
           .order('created_at', { ascending: false })
           .limit(8);
-        intents = ((intentRows || []) as {
-          hotspot_id: string | null;
-          direction: Direction;
-          destination_name: string;
-          destination_latitude: number;
-          destination_longitude: number;
-          preferred_departure: string | null;
-          status: string;
-        }[]).map((row) => ({
+        intents = (
+          (intentRows || []) as {
+            hotspot_id: string | null;
+            direction: Direction;
+            destination_name: string;
+            destination_latitude: number;
+            destination_longitude: number;
+            preferred_departure: string | null;
+            status: string;
+          }[]
+        ).map((row) => ({
           hotspotId: row.hotspot_id,
           direction: row.direction,
           destinationName: row.destination_name,
@@ -394,8 +396,7 @@ export const aiService = {
 
       const rows = [...merged.values()].filter(
         (p) =>
-          p.seats_taken < p.total_seats &&
-          (p.origin_kind !== 'user_created' || p.status === 'open')
+          p.seats_taken < p.total_seats && (p.origin_kind !== 'user_created' || p.status === 'open')
       );
 
       if (userId && rows.length > 0) {
@@ -430,28 +431,30 @@ export const aiService = {
         direction: p.direction,
       }));
 
-      const mapped = rankSuggestions(candidates, intents, now, limit).map(({ pool: p, matchReason, headline }) => {
-        const totalPaise = p.estimatedTotalFarePaise ?? p.estimatedFareMin;
-        const denom = Math.max(2, p.seatsTaken + 1);
-        return {
-          id: p.id,
-          originName: p.originName,
-          destinationName: p.destinationName,
-          departsAt: p.departsAt,
-          windowStart: p.windowStart,
-          windowEnd: p.windowEnd,
-          totalSeats: p.totalSeats,
-          seatsTaken: p.seatsTaken,
-          seatsLeft: Math.max(0, p.totalSeats - p.seatsTaken),
-          estimatedTotalFarePaise: totalPaise,
-          estimatedSharePaise: Math.round(totalPaise / denom),
-          status: p.status,
-          originKind: p.originKind,
-          womenOnly: p.womenOnly,
-          matchReason,
-          headline,
-        };
-      });
+      const mapped = rankSuggestions(candidates, intents, now, limit).map(
+        ({ pool: p, matchReason, headline }) => {
+          const totalPaise = p.estimatedTotalFarePaise ?? p.estimatedFareMin;
+          const denom = Math.max(2, p.seatsTaken + 1);
+          return {
+            id: p.id,
+            originName: p.originName,
+            destinationName: p.destinationName,
+            departsAt: p.departsAt,
+            windowStart: p.windowStart,
+            windowEnd: p.windowEnd,
+            totalSeats: p.totalSeats,
+            seatsTaken: p.seatsTaken,
+            seatsLeft: Math.max(0, p.totalSeats - p.seatsTaken),
+            estimatedTotalFarePaise: totalPaise,
+            estimatedSharePaise: Math.round(totalPaise / denom),
+            status: p.status,
+            originKind: p.originKind,
+            womenOnly: p.womenOnly,
+            matchReason,
+            headline,
+          };
+        }
+      );
 
       return { pools: mapped, error: null };
     } catch (err) {

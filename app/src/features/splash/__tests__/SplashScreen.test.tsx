@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SplashOverlay, useSplashGate } from '../SplashOverlay';
 import { SplashScreen, campusGreeting } from '../SplashScreen';
@@ -60,9 +60,10 @@ describe('SplashScreen', () => {
     expect(screen.getByText('BML MUNJAL UNIVERSITY')).toBeTruthy();
 
     fireEvent.press(screen.getByText('Mark ready', { includeHiddenElements: true }));
-    await waitFor(() => {
-      expect(screen.queryByText('BML MUNJAL UNIVERSITY')).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
     });
+    expect(screen.queryByText('BML MUNJAL UNIVERSITY')).toBeNull();
     expect(screen.getByText('Mark ready', { includeHiddenElements: true })).toBeTruthy();
   });
 });

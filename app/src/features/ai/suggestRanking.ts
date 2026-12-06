@@ -39,7 +39,33 @@ export interface RankedSuggestion {
   score: number;
 }
 
-const STOP_WORDS = new Set(['the', 'and', 'for', 'from', 'near', 'road', 'station', 'gate']);
+const STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'from',
+  'near',
+  'road',
+  'station',
+  'gate',
+  'city',
+  'gurugram',
+  'gurgaon',
+  'delhi',
+  'metro',
+  'centre',
+  'center',
+  'terminal',
+  'airport',
+  'railway',
+  'mall',
+  'campus',
+  'main',
+  'university',
+  'international',
+  'domestic',
+  'new',
+]);
 
 function normalize(value: string) {
   return value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
@@ -63,14 +89,14 @@ export function placeNamesMatch(a: string, b: string) {
 export function isCampusPlace(name: string) {
   const normalized = normalize(name);
   return (
-    normalized.includes('bml') ||
-    normalized.includes('munjal') ||
-    normalized.includes('sidhrawali')
+    normalized.includes('bml') || normalized.includes('munjal') || normalized.includes('sidhrawali')
   );
 }
 
 /** The end of the trip a campus rider recognizes: the off-campus place. */
-export function interestingPlaceName(pool: Pick<SuggestionCandidate, 'originName' | 'destinationName' | 'direction'>) {
+export function interestingPlaceName(
+  pool: Pick<SuggestionCandidate, 'originName' | 'destinationName' | 'direction'>
+) {
   if (pool.direction === 'to_campus' || isCampusPlace(pool.destinationName)) {
     return pool.originName;
   }
@@ -79,7 +105,11 @@ export function interestingPlaceName(pool: Pick<SuggestionCandidate, 'originName
 
 function popularScore(name: string) {
   const normalized = normalize(name);
-  if (normalized.includes('igi') || normalized.includes('terminal 3') || /\bt3\b/.test(normalized)) {
+  if (
+    normalized.includes('igi') ||
+    normalized.includes('terminal 3') ||
+    /\bt3\b/.test(normalized)
+  ) {
     return 48;
   }
   if (normalized.includes('cyber hub') || normalized.includes('cyber city')) return 44;
@@ -97,9 +127,7 @@ function distanceKm(
   const dLng = radians(b.longitude - a.longitude);
   const lat1 = radians(a.latitude);
   const lat2 = radians(b.latitude);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
@@ -147,10 +175,7 @@ export function rankSuggestions(
         latitude: intent.destinationLatitude,
         longitude: intent.destinationLongitude,
       });
-      const exact =
-        Boolean(pool.hotspotId) &&
-        pool.hotspotId === intent.hotspotId &&
-        sameDirection;
+      const exact = Boolean(pool.hotspotId) && pool.hotspotId === intent.hotspotId && sameDirection;
       const openish = intent.status === 'open' || intent.status === 'proposed';
 
       let next = 0;
@@ -215,25 +240,27 @@ export function rankSuggestions(
       headline: place,
       relevance,
       pop,
-      score: relevance + timeBonus + popularity + soon + liveBonus - campusPenalty - minutesAway / 360,
+      score:
+        relevance + timeBonus + popularity + soon + liveBonus - campusPenalty - minutesAway / 360,
     };
   });
 
-  scored.sort(
-    (a, b) => b.score - a.score || a.pool.departsAt.localeCompare(b.pool.departsAt)
-  );
+  scored.sort((a, b) => b.score - a.score || a.pool.departsAt.localeCompare(b.pool.departsAt));
 
   const hasMeaningful = scored.some((row) => row.relevance >= 90 || row.pop > 0);
   const eligible = hasMeaningful
     ? scored.filter((row) => row.relevance >= 90 || row.pop > 0)
     : scored;
 
-  const seen = new Set<string>();
+  const seen: string[] = [];
   const picked: RankedSuggestion[] = [];
   for (const row of eligible) {
     const key = normalize(row.headline);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    // "Cyber Hub" and "DLF Cyber Hub / Cyber City" are the same trip for a demo card.
+    if (seen.some((existing) => existing === key || placeNamesMatch(existing, row.headline))) {
+      continue;
+    }
+    seen.push(key);
     picked.push({
       pool: row.pool,
       matchReason: row.matchReason,
