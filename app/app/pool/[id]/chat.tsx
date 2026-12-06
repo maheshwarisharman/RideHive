@@ -1,22 +1,77 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Dimensions,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  type KeyboardEvent,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowUp, Clock, AlertCircle, MessageSquare, Lock } from 'lucide-react-native';
 import { ScreenHeader, Avatar } from '../../../src/components/ui';
 import { chatService, ChatMessage } from '../../../src/features/chat/chatService';
 import { poolLifecycleService, DetailedPool } from '../../../src/features/pools/poolLifecycleService';
 import { useAuthStore } from '../../../src/features/auth/authStore';
 import { colors, radii, spacing, typography } from '../../../src/theme/tokens';
+
+/**
+ * How far the composer must rise so it sits on top of the keyboard.
+ * Android's keyboard event height omits the navigation bar, and edge-to-edge
+ * layout draws the composer behind that bar. Prefer the on-screen distance
+ * from the bottom of the screen to the top of the keyboard when it is larger.
+ */
+function composerLift(event: KeyboardEvent, safeBottom: number): number {
+  const { height, screenY } = event.endCoordinates;
+  if (height <= 0) return 0;
+
+  if (Platform.OS !== 'android') {
+    return height;
+  }
+
+  const distanceFromScreenBottom = screenY > 0 ? Dimensions.get('screen').height - screenY : 0;
+
+  if (distanceFromScreenBottom >= height) {
+    return distanceFromScreenBottom;
+  }
+
+  return height + safeBottom;
+}
+
+function useComposerInset(): number {
+  const insets = useSafeAreaInsets();
+  const [keyboardLift, setKeyboardLift] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const onShow = (event: KeyboardEvent) => {
+      Keyboard.scheduleLayoutAnimation(event);
+      setKeyboardLift(composerLift(event, insets.bottom));
+    };
+
+    const onHide = (event: KeyboardEvent) => {
+      Keyboard.scheduleLayoutAnimation(event);
+      setKeyboardLift(0);
+    };
+
+    const showSub = Keyboard.addListener(showEvent, onShow);
+    const hideSub = Keyboard.addListener(hideEvent, onHide);
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [insets.bottom]);
+
+  return keyboardLift > 0 ? keyboardLift : insets.bottom;
+}
 
 function formatMessageTime(isoString: string): string {
   try {
@@ -43,6 +98,7 @@ export default function PoolChatScreen() {
   const [loading, setLoading] = useState(true);
 
   const flatListRef = useRef<FlatList>(null);
+  const composerInset = useComposerInset();
 
   // Load pool & historical messages
   useEffect(() => {
@@ -192,11 +248,7 @@ export default function PoolChatScreen() {
         onBack={() => router.back()}
       />
 
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 16 : 0}
-      >
+      <View style={[styles.keyboardContainer, { paddingBottom: composerInset }]}>
         <FlatList
           ref={flatListRef}
           data={messages}
@@ -205,6 +257,7 @@ export default function PoolChatScreen() {
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={false}
           ListEmptyComponent={
             !loading ? (
               <View style={styles.emptyContainer}>
@@ -253,7 +306,7 @@ export default function PoolChatScreen() {
             </TouchableOpacity>
           </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }

@@ -88,12 +88,12 @@ export function renderNudgeCopy(payload: NudgePayload): RenderedNudgeCopy {
   const dest = payload.destination_name || 'your destination';
   const headline = `Open pool to ${dest}`;
   const body = `Join ${othersText} leaving at ${newTime}. About ₹${payload.to.share_inr} each instead of ₹${payload.from.share_inr}, saving about ₹${payload.saving_inr}. Estimates.`;
-  return {
-    headline,
-    body,
-    beforeSummary: `Solo ride · ~₹${payload.from.share_inr}`,
-    afterSummary: `${newTime} · ${payload.to.group_size} riders · ~₹${payload.to.share_inr}`,
-    savingBadge,
+    return {
+      headline,
+      body,
+      beforeSummary: `Solo ride · ~₹${payload.from.share_inr}`,
+      afterSummary: `${newTime} · ${joinedText} · ~₹${payload.to.share_inr}`,
+      savingBadge,
     detourNote,
     estimateNote,
   };

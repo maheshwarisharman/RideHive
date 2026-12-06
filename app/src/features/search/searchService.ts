@@ -371,7 +371,8 @@ function scoreOpenPools(rows: any[], params: SearchParams): PoolSearchResult[] {
     const row = byId.get(ranked.id);
     const totalSeats = Number(row.total_seats) || 0;
     const seatsTaken = Number(row.seats_taken) || 0;
-    const host = hostFields(row.host);
+      const hostRecord = Array.isArray(row.host) ? row.host[0] : row.host;
+      const host = hostFields(hostRecord);
     return {
       id: ranked.id,
       host_id: String(row.host_id),

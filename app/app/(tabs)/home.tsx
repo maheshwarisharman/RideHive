@@ -49,11 +49,17 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(
-    async (options?: { silent?: boolean }) => {
+    async (options?: { silent?: boolean; refreshDemo?: boolean }) => {
       if (!options?.silent) {
         setSuggestedLoading(true);
       }
       setSuggestedError(null);
+      if (options?.refreshDemo && user?.id) {
+        const refreshed = await aiService.requestDemoRefresh();
+        if (!refreshed.error && refreshed.message) {
+          setDemoRefreshMessage(refreshed.message);
+        }
+      }
       if (user?.id) {
         const [ride, nudges] = await Promise.all([
           searchService.fetchNextRide(user.id),
@@ -80,7 +86,7 @@ export default function HomeScreen() {
     useCallback(() => {
       const silent = hasLoadedRef.current;
       hasLoadedRef.current = true;
-      void loadData(silent ? { silent: true } : undefined);
+      void loadData(silent ? { silent: true } : { refreshDemo: true });
     }, [loadData])
   );
 

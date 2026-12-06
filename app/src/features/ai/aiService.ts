@@ -84,16 +84,6 @@ export interface AcceptNudgeResult {
   };
 }
 
-export interface AiDemoRefreshStatus {
-  status: 'queued' | 'completed' | 'failed' | 'not_found';
-  result?: {
-    forecast?: Record<string, unknown>;
-    suggestions?: Record<string, unknown>;
-    nudges?: Record<string, unknown>;
-  } | null;
-  error?: string | null;
-}
-
 export interface AiInsightsData {
   isInternal: boolean;
   activeModel: {
@@ -184,7 +174,10 @@ function callRpc(fn: string, params?: Record<string, unknown>) {
   return rpc.call(supabase, fn, params ?? {});
 }
 
-function distanceKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
+function distanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number }
+) {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   const dLat = radians(b.latitude - a.latitude);
   const dLng = radians(b.longitude - a.longitude);
@@ -239,7 +232,14 @@ export const aiService = {
   }> {
     try {
       const { data, error } = await callRpc('rpc_refresh_ai_demo');
-      if (error) return { nudgeCreated: false, nudgeAvailable: false, message: null, error: error.message };
+      if (error) {
+        return {
+          nudgeCreated: false,
+          nudgeAvailable: false,
+          message: null,
+          error: error.message,
+        };
+      }
       const raw = (data || {}) as {
         nudge_created?: boolean;
         nudge_available?: boolean;
@@ -318,7 +318,9 @@ export const aiService = {
         const recentIso = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
         const { data: intents } = await supabase
           .from('ride_requests')
-          .select('hotspot_id, direction, destination_name, destination_latitude, destination_longitude')
+          .select(
+            'hotspot_id, direction, destination_name, destination_latitude, destination_longitude'
+          )
           .eq('user_id', userId)
           .gte('created_at', recentIso)
           .in('status', ['open', 'proposed', 'matched', 'cancelled']);
@@ -330,9 +332,13 @@ export const aiService = {
       const intentDestinations = new Set(intentRows.map((r) => normalize(r.destination_name)));
       const scored = rows
         .map((p) => {
+          const sameDirection = intentRows.some(
+            (intent) => intent.direction === (p.direction || 'other')
+          );
           const exactRoute =
             p.hotspot_id && intentKeys.has(`${p.hotspot_id}:${p.direction || 'other'}`);
-          const destinationMatch = intentDestinations.has(normalize(p.destination_name));
+          const destinationMatch =
+            sameDirection && intentDestinations.has(normalize(p.destination_name));
           const nearestIntentKm = intentRows.reduce((nearest, intent) => {
             if (intent.direction !== (p.direction || 'other')) return nearest;
             return Math.min(

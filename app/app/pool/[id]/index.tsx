@@ -374,7 +374,12 @@ export default function PoolDetailScreen() {
             Pickup from {pool.originName}
           </Text>
           {detourBadgeText ? (
-            <View style={styles.detourCallout}>
+            <View
+              style={[
+                styles.detourCallout,
+                detourBadgeText === 'Same route' ? styles.detourCalloutSame : null,
+              ]}
+            >
               <Text style={styles.detourCalloutBadge}>{detourBadgeText}</Text>
               {detourNoteText ? <Text style={styles.detourCalloutNote}>{detourNoteText}</Text> : null}
             </View>
@@ -768,6 +773,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
+  },
+  detourCalloutSame: {
+    backgroundColor: colors.mint,
   },
   detourCalloutBadge: {
     ...typography.caption,
