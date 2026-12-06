@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Card, ErrorState, SeatIndicator, Skeleton, StatusBadge } from '../../components/ui';
 import { formatPaise, formatRideTime } from '../../lib/formatters';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
@@ -12,6 +12,9 @@ export interface SuggestedPoolsSectionProps {
   error: string | null;
   onRetry: () => void;
   onSelectPool: (poolId: string) => void;
+  refreshingDemo: boolean;
+  demoRefreshMessage: string | null;
+  onRefreshDemo: () => void;
 }
 
 export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
@@ -20,10 +23,29 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
   error,
   onRetry,
   onSelectPool,
+  refreshingDemo,
+  demoRefreshMessage,
+  onRefreshDemo,
 }) => {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{aiStrings.suggestedSectionTitle}</Text>
+      <View style={styles.sectionHeading}>
+        <Text style={styles.sectionTitle}>{aiStrings.suggestedSectionTitle}</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Refresh AI suggestions"
+          disabled={refreshingDemo}
+          onPress={onRefreshDemo}
+          style={styles.refreshButton}
+        >
+          {refreshingDemo ? (
+            <ActivityIndicator size="small" color={colors.info} />
+          ) : (
+            <Text style={styles.refreshButtonText}>Refresh AI</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+      {demoRefreshMessage ? <Text style={styles.refreshMessage}>{demoRefreshMessage}</Text> : null}
 
       {loading ? (
         <View testID="suggested-skeleton">
@@ -80,6 +102,7 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
                     ? `${formatRideTime(pool.windowStart)} – ${formatRideTime(pool.windowEnd)}`
                     : `Departs around ${formatRideTime(pool.departsAt)}`}
                 </Text>
+                <Text style={styles.reasonText}>{pool.matchReason}</Text>
 
                 <View style={styles.footer}>
                   <View>
@@ -110,7 +133,29 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typography.heading,
     color: colors.textPrimary,
+  },
+  sectionHeading: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: spacing.md,
+  },
+  refreshButton: {
+    minHeight: 36,
+    minWidth: 82,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refreshButtonText: {
+    ...typography.caption,
+    color: colors.info,
+    fontWeight: '600',
+  },
+  refreshMessage: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
   },
   skeletonCard: {
     padding: spacing.md,
@@ -169,6 +214,11 @@ const styles = StyleSheet.create({
     ...typography.captionRegular,
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  reasonText: {
+    ...typography.captionRegular,
+    color: colors.info,
+    marginTop: 4,
   },
   footer: {
     flexDirection: 'row',

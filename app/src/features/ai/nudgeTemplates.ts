@@ -66,8 +66,9 @@ export function renderNudgeCopy(payload: NudgePayload): RenderedNudgeCopy {
 
   if (payload.type === 'join_suggested_pool') {
     const dest = payload.destination_name || 'this destination';
-    const joinedText =
-      payload.to.group_size === 0
+    const joinedText = payload.estimate
+      ? `estimated group of ${payload.to.group_size}`
+      : payload.to.group_size === 0
         ? 'No riders joined yet'
         : `${payload.to.group_size} joined so far`;
     const headline = `Suggested pool to ${dest}`;

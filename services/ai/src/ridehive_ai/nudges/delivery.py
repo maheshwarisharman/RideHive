@@ -287,8 +287,19 @@ def run_nudge_evaluation_job(
                       pr.id::text AS user_id,
                       pr.women_only_eligible,
                       COUNT(rr.id) FILTER (
-                        WHERE rr.hotspot_id = %s::uuid AND rr.direction = %s
+                        WHERE rr.hotspot_id = %s::uuid
+                          AND rr.direction = %s
+                          AND rr.status IN ('open', 'proposed', 'matched', 'cancelled')
+                          AND rr.created_at >= now() - interval '90 days'
                       ) AS past_matching_requests,
+                      COALESCE(SUM(
+                        EXP(-EXTRACT(EPOCH FROM (now() - rr.created_at)) / 3888000.0)
+                      ) FILTER (
+                        WHERE rr.hotspot_id = %s::uuid
+                          AND rr.direction = %s
+                          AND rr.status IN ('open', 'proposed', 'matched', 'cancelled')
+                          AND rr.created_at >= now() - interval '90 days'
+                      ), 0.0) AS recency_weighted_freq,
                       BOOL_OR(
                         rr.status = 'open'
                         AND rr.hotspot_id = %s::uuid
@@ -306,15 +317,34 @@ def run_nudge_evaluation_job(
                     LEFT JOIN public.ride_requests rr ON rr.user_id = pr.id
                     WHERE pr.is_internal = false
                     GROUP BY pr.id, pr.women_only_eligible
-                    HAVING COUNT(rr.id) > 0
+                    HAVING COUNT(rr.id) FILTER (
+                      WHERE rr.hotspot_id = %s::uuid
+                        AND rr.direction = %s
+                        AND rr.status IN ('open', 'proposed', 'matched', 'cancelled')
+                        AND rr.created_at >= now() - interval '90 days'
+                    ) > 0 OR BOOL_OR(
+                      rr.status = 'open'
+                      AND rr.hotspot_id = %s::uuid
+                      AND rr.direction = %s
+                      AND rr.latest_departure >= %s
+                      AND rr.earliest_departure <= %s
+                    ) IS TRUE
                     """,
                     (
                         sp.hotspot_id,
                         sp.direction,
                         sp.hotspot_id,
                         sp.direction,
+                        sp.hotspot_id,
+                        sp.direction,
                         sp.window_start,
                         sp.window_end,
+                        sp.window_start,
+                        sp.window_end,
+                        sp.hotspot_id,
+                        sp.direction,
+                        sp.hotspot_id,
+                        sp.direction,
                         sp.window_start,
                         sp.window_end,
                     ),
@@ -322,15 +352,14 @@ def run_nudge_evaluation_job(
                 raw_audience = [
                     {
                         **row,
-                        "recency_weighted_freq": float(row["past_matching_requests"] or 0),
+                        "recency_weighted_freq": float(row["recency_weighted_freq"] or 0),
                     }
                     for row in cur.fetchall()
                 ]
             ranked = rank_audience_candidates(raw_audience, data_source, sp.women_only)
+            route = provider.route([sp.origin, sp.destination], sp.departs_at)
             total_fare_paise = estimate_fare_paise(
-                provider.route([sp.origin, sp.destination], sp.departs_at).distance_m,
-                provider.route([sp.origin, sp.destination], sp.departs_at).duration_s,
-                cfg.fare,
+                route.distance_m, route.duration_s, cfg.fare
             )
             for aud in ranked[:10]:
                 candidates.append(

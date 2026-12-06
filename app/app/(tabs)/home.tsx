@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -12,7 +12,7 @@ import {
   CarFront,
 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   Card,
   Button,
@@ -24,11 +24,7 @@ import {
 } from '../../src/components/ui';
 import { searchService } from '../../src/features/search/searchService';
 import { useAuthStore } from '../../src/features/auth/authStore';
-import {
-  aiService,
-  NudgeRecord,
-  SuggestedPoolCardItem,
-} from '../../src/features/ai/aiService';
+import { aiService, NudgeRecord, SuggestedPoolCardItem } from '../../src/features/ai/aiService';
 import { SuggestedPoolsSection } from '../../src/features/ai/SuggestedPoolsSection';
 import { NudgeBottomSheet } from '../../src/features/ai/NudgeBottomSheet';
 import { renderNudgeCopy } from '../../src/features/ai/nudgeTemplates';
@@ -45,35 +41,50 @@ export default function HomeScreen() {
   const [suggestedPools, setSuggestedPools] = useState<SuggestedPoolCardItem[]>([]);
   const [suggestedLoading, setSuggestedLoading] = useState<boolean>(true);
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
+  const [refreshingDemo, setRefreshingDemo] = useState<boolean>(false);
+  const [demoRefreshMessage, setDemoRefreshMessage] = useState<string | null>(null);
   const [activeNudge, setActiveNudge] = useState<NudgeRecord | null>(null);
   const [nudgeSheetVisible, setNudgeSheetVisible] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setSuggestedLoading(true);
-    setSuggestedError(null);
-    if (user?.id) {
-      const [ride, nudges] = await Promise.all([
-        searchService.fetchNextRide(user.id),
-        aiService.fetchActiveNudges(user.id),
+  const loadData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setSuggestedLoading(true);
+      }
+      setSuggestedError(null);
+      if (user?.id) {
+        const [ride, nudges] = await Promise.all([
+          searchService.fetchNextRide(user.id),
+          aiService.fetchActiveNudges(user.id),
+        ]);
+        setNextRide(ride);
+        setActiveNudge(nudges[0] || null);
+      }
+      const [soonPools, suggestedRes] = await Promise.all([
+        searchService.fetchLeavingSoonPools(4, user?.id),
+        aiService.fetchSuggestedForYouPools(user?.id, false, 3),
       ]);
-      setNextRide(ride);
-      setActiveNudge(nudges[0] || null);
-    }
-    const [soonPools, suggestedRes] = await Promise.all([
-      searchService.fetchLeavingSoonPools(4, user?.id),
-      aiService.fetchSuggestedForYouPools(user?.id, false, 3),
-    ]);
-    setLeavingSoon(soonPools);
-    setSuggestedPools(suggestedRes.pools);
-    setSuggestedError(suggestedRes.error);
-    setSuggestedLoading(false);
-    setLoading(false);
-  }, [user?.id]);
+      setLeavingSoon(soonPools);
+      setSuggestedPools(suggestedRes.pools);
+      setSuggestedError(suggestedRes.error);
+      setSuggestedLoading(false);
+      setLoading(false);
+    },
+    [user?.id]
+  );
+
+  const hasLoadedRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      const silent = hasLoadedRef.current;
+      hasLoadedRef.current = true;
+      void loadData(silent ? { silent: true } : undefined);
+    }, [loadData])
+  );
 
   useEffect(() => {
-    loadData();
     if (!user?.id) return;
     const unsubscribe = aiService.subscribeToNudges(user.id, (nudge) => {
       setActiveNudge(nudge);
@@ -81,13 +92,27 @@ export default function HomeScreen() {
     return () => {
       unsubscribe();
     };
-  }, [loadData, user?.id]);
+  }, [user?.id]);
 
   const onRefresh = async () => {
     setRefreshing(true);
     await loadData();
     setRefreshing(false);
   };
+
+  const onRefreshDemo = useCallback(async () => {
+    setRefreshingDemo(true);
+    setDemoRefreshMessage('Finding the best nearby route for you…');
+    const refreshed = await aiService.requestDemoRefresh();
+    if (refreshed.error) {
+      setDemoRefreshMessage(refreshed.error);
+      setRefreshingDemo(false);
+      return;
+    }
+    await loadData();
+    setDemoRefreshMessage(refreshed.message || 'Your suggestions and nudges are refreshed.');
+    setRefreshingDemo(false);
+  }, [loadData]);
 
   const greetingName = profile?.fullName ? profile.fullName.split(' ')[0] : 'there';
 
@@ -199,7 +224,9 @@ export default function HomeScreen() {
             <Text style={{ ...typography.bodyMedium, color: colors.textPrimary, marginTop: 2 }}>
               {renderNudgeCopy(activeNudge.payload).headline}
             </Text>
-            <Text style={{ ...typography.captionRegular, color: colors.textSecondary, marginTop: 2 }}>
+            <Text
+              style={{ ...typography.captionRegular, color: colors.textSecondary, marginTop: 2 }}
+            >
               {renderNudgeCopy(activeNudge.payload).body}
             </Text>
           </Card>
@@ -212,6 +239,9 @@ export default function HomeScreen() {
           error={suggestedError}
           onRetry={loadData}
           onSelectPool={(poolId) => router.push({ pathname: '/pool/[id]', params: { id: poolId } })}
+          refreshingDemo={refreshingDemo}
+          demoRefreshMessage={demoRefreshMessage}
+          onRefreshDemo={onRefreshDemo}
         />
 
         {/* 2. LEAVING SOON */}

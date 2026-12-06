@@ -9,17 +9,8 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import {
-  MapPin,
-  Calendar,
-  Clock,
-  Users,
-  ShieldAlert,
-  ArrowRight,
-  Info,
-  Car,
-} from 'lucide-react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Calendar, Users, Info } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {
   Button,
@@ -35,13 +26,37 @@ import {
 import { LocationPicker } from '../../src/features/maps/LocationPicker';
 import { RoutePreviewMap } from '../../src/features/maps/RoutePreviewMap';
 import { mapsService, LocationItem, RouteResult } from '../../src/features/maps/mapsService';
+import {
+  dateFromParam,
+  departureForNewPool,
+  locationFromParams,
+  locationToParams,
+} from '../../src/features/maps/locationParams';
 import { poolService } from '../../src/features/pools/poolService';
 import { config } from '../../src/lib/config';
-import { formatPaise, formatRideTime, formatDuration, formatDistance } from '../../src/lib/formatters';
+import {
+  formatPaise,
+  formatRideTime,
+  formatDuration,
+  formatDistance,
+} from '../../src/lib/formatters';
 import { colors, radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function CreatePoolModal() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{
+    destName?: string;
+    destLat?: string;
+    destLng?: string;
+    destPlaceId?: string;
+    departsAt?: string;
+  }>();
+  const [carriedDestination] = useState(() => locationFromParams(routeParams));
+  const [initialDeparture] = useState(() => departureForNewPool(routeParams.departsAt));
+  const [departureWasAdjusted] = useState(() => {
+    const requested = dateFromParam(routeParams.departsAt);
+    return Boolean(requested && requested.getTime() !== initialDeparture.getTime());
+  });
 
   // Wizard Step (1 to 4)
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -52,12 +67,12 @@ export default function CreatePoolModal() {
     latitude: config.campus.latitude,
     longitude: config.campus.longitude,
   });
-  const [destination, setDestination] = useState<LocationItem | null>(null);
+  const [destination, setDestination] = useState<LocationItem | null>(carriedDestination);
   const [routeData, setRouteData] = useState<RouteResult | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
 
   // Step 2: When
-  const [departsAt, setDepartsAt] = useState<Date>(new Date(Date.now() + 30 * 60 * 1000));
+  const [departsAt, setDepartsAt] = useState<Date>(initialDeparture);
   const [flexibility, setFlexibility] = useState<number>(15);
   const [timePickerVisible, setTimePickerVisible] = useState(false);
 
@@ -73,15 +88,35 @@ export default function CreatePoolModal() {
 
   // When destination changes, calculate route
   useEffect(() => {
-    if (destination) {
-      setRouteLoading(true);
-      mapsService
-        .calculateRoute(origin.latitude, origin.longitude, destination.latitude, destination.longitude)
-        .then((result) => {
-          setRouteData(result);
-          setRouteLoading(false);
-        });
+    if (!destination) {
+      setRouteData(null);
+      setRouteLoading(false);
+      return;
     }
+
+    let cancelled = false;
+    setRouteLoading(true);
+    setRouteData(null);
+    mapsService
+      .calculateRoute(
+        origin.latitude,
+        origin.longitude,
+        destination.latitude,
+        destination.longitude
+      )
+      .then((result) => {
+        if (!cancelled) setRouteData(result);
+      })
+      .catch(() => {
+        if (!cancelled) setRouteData(null);
+      })
+      .finally(() => {
+        if (!cancelled) setRouteLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [origin, destination]);
 
   // When reaching review step, check liquidity matches
@@ -112,6 +147,11 @@ export default function CreatePoolModal() {
 
   const handlePublish = async () => {
     if (!destination) return;
+    if (departsAt.getTime() < Date.now() - 60 * 1000) {
+      setToastMessage('Choose a departure time that has not already passed.');
+      setStep(2);
+      return;
+    }
     setPublishLoading(true);
     setToastMessage(null);
 
@@ -135,18 +175,19 @@ export default function CreatePoolModal() {
 
     setPublishLoading(false);
 
-    if (error) {
-      setToastMessage(error.message || 'Failed to create pool. Please try again.');
+    if (error || !poolId) {
+      setToastMessage(error?.message || 'Failed to create pool. Please try again.');
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace('/(tabs)/home');
+      // Pop back to the Home tab that is already mounted. replace() inserts a
+      // second tabs navigator, which both leaks ROUTE_NAMES_CHANGED and
+      // subscribes to the live user-nudges channel a second time.
+      router.dismissTo('/(tabs)/home');
+      router.push({ pathname: '/pool/[id]', params: { id: String(poolId) } });
     }
   };
 
-  const fareEstimate = poolService.calculateFareEstimate(
-    routeData?.distanceM || 25000,
-    totalSeats
-  );
+  const fareEstimate = poolService.calculateFareEstimate(routeData?.distanceM || 25000, totalSeats);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -160,11 +201,7 @@ export default function CreatePoolModal() {
             router.back();
           }
         }}
-        rightAction={
-          <Text style={styles.stepIndicator}>
-            Step {step} of 4
-          </Text>
-        }
+        rightAction={<Text style={styles.stepIndicator}>Step {step} of 4</Text>}
       />
 
       {/* Progress Line */}
@@ -177,17 +214,22 @@ export default function CreatePoolModal() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {toastMessage && (
-            <Toast message={toastMessage} type="error" style={styles.toast} />
-          )}
+          {toastMessage && <Toast message={toastMessage} type="error" style={styles.toast} />}
 
           {/* STEP 1: DESTINATION */}
           {step === 1 && (
             <View>
               <Text style={styles.stepTitle}>Where are you going?</Text>
-              <Text style={styles.stepSubtitle}>
-                Pickup defaults to the BMU campus main gate.
-              </Text>
+              <Text style={styles.stepSubtitle}>Pickup defaults to the BMU campus main gate.</Text>
+              {carriedDestination &&
+              destination?.name === carriedDestination.name &&
+              destination.latitude === carriedDestination.latitude &&
+              destination.longitude === carriedDestination.longitude ? (
+                <Text style={styles.prefillNote}>
+                  {carriedDestination.name} is filled in from your search. Change it if this ride is
+                  going somewhere else.
+                </Text>
+              ) : null}
 
               {/* Origin indicator */}
               <Card variant="flat" style={styles.originCard}>
@@ -204,6 +246,7 @@ export default function CreatePoolModal() {
               <LocationPicker
                 selectedLocation={destination}
                 onSelect={(loc) => setDestination(loc)}
+                onClear={() => setDestination(null)}
               />
 
               {/* Route Map Preview */}
@@ -215,17 +258,17 @@ export default function CreatePoolModal() {
                     coordinates={routeData?.coordinates}
                     height={180}
                   />
-                  {routeData && (
+                  {routeLoading ? (
+                    <Text style={styles.routeLoadingText}>Calculating route…</Text>
+                  ) : routeData ? (
                     <View style={styles.routeStatsRow}>
-                      <Text style={styles.routeStat}>
-                        {formatDistance(routeData.distanceM)}
-                      </Text>
+                      <Text style={styles.routeStat}>{formatDistance(routeData.distanceM)}</Text>
                       <Text style={styles.routeStatDot}>·</Text>
                       <Text style={styles.routeStat}>
                         ~{formatDuration(routeData.durationS)} drive
                       </Text>
                     </View>
-                  )}
+                  ) : null}
                 </View>
               )}
 
@@ -245,6 +288,12 @@ export default function CreatePoolModal() {
               <Text style={styles.stepSubtitle}>
                 Choose date, time, and how flexible you can be with co-riders.
               </Text>
+              {departureWasAdjusted && departsAt.getTime() === initialDeparture.getTime() ? (
+                <Text style={styles.prefillNote}>
+                  The time from your search had already passed, so this pool is set to leave in 30
+                  minutes.
+                </Text>
+              ) : null}
 
               <Card variant="flat" style={styles.timeCard}>
                 <TouchableOpacity
@@ -284,6 +333,7 @@ export default function CreatePoolModal() {
               <DateTimePickerModal
                 visible={timePickerVisible}
                 value={departsAt}
+                minimumDate={new Date()}
                 onChange={(d) => setDepartsAt(d)}
                 onClose={() => setTimePickerVisible(false)}
               />
@@ -313,7 +363,8 @@ export default function CreatePoolModal() {
                   onChange={setTotalSeats}
                 />
                 <Text style={styles.seatsHint}>
-                  {totalSeats - 1} {totalSeats - 1 === 1 ? 'seat' : 'seats'} available for co-riders.
+                  {totalSeats - 1} {totalSeats - 1 === 1 ? 'seat' : 'seats'} available for
+                  co-riders.
                 </Text>
               </Card>
 
@@ -343,11 +394,7 @@ export default function CreatePoolModal() {
                 helperText={`${note.length}/150 characters`}
               />
 
-              <Button
-                title="Review pool details"
-                onPress={handleNext}
-                style={styles.actionBtn}
-              />
+              <Button title="Review pool details" onPress={handleNext} style={styles.actionBtn} />
             </View>
           )}
 
@@ -366,7 +413,8 @@ export default function CreatePoolModal() {
                     <Users size={22} color={colors.info} style={styles.liquidityIcon} />
                     <View style={styles.liquidityTextContainer}>
                       <Text style={styles.liquidityTitle}>
-                        {liquidityMatches.length} {liquidityMatches.length === 1 ? 'pool' : 'pools'} already going this way!
+                        {liquidityMatches.length} {liquidityMatches.length === 1 ? 'pool' : 'pools'}{' '}
+                        already going this way!
                       </Text>
                       <Text style={styles.liquiditySubtitle}>
                         You can join an existing pool instead of booking a separate cab.
@@ -377,7 +425,13 @@ export default function CreatePoolModal() {
                     title="View existing pools"
                     variant="secondary"
                     size="sm"
-                    onPress={() => router.push('/modals/search')}
+                    onPress={() => {
+                      if (!destination) return;
+                      router.push({
+                        pathname: '/modals/search',
+                        params: locationToParams(destination, departsAt),
+                      });
+                    }}
                     style={styles.liquidityBtn}
                   />
                 </Card>
@@ -399,15 +453,17 @@ export default function CreatePoolModal() {
               <Card variant="outlined" style={styles.summaryCard}>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Route</Text>
-                  <Text style={styles.summaryValue}>
-                    BMU Gate → {destination?.name}
+                  <Text style={styles.summaryValue} numberOfLines={2}>
+                    {origin.name} → {destination?.name}
                   </Text>
                 </View>
                 <View style={styles.summaryDivider} />
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Leaves</Text>
                   <Text style={styles.summaryValue}>
-                    {formatRideTime(departsAt)} (±{flexibility}m)
+                    {flexibility === 0
+                      ? `${formatRideTime(departsAt)} · exact`
+                      : `${formatRideTime(departsAt)} (±${flexibility} min)`}
                   </Text>
                 </View>
                 <View style={styles.summaryDivider} />
@@ -435,7 +491,8 @@ export default function CreatePoolModal() {
                   </Text>
                 </View>
                 <Text style={styles.fareRange}>
-                  Total cab estimate: {formatPaise(fareEstimate.minPaise)} - {formatPaise(fareEstimate.maxPaise)}
+                  Total cab estimate: {formatPaise(fareEstimate.minPaise)} -{' '}
+                  {formatPaise(fareEstimate.maxPaise)}
                 </Text>
                 <View style={styles.fareDisclaimerRow}>
                   <Info size={14} color={colors.textSecondary} style={{ marginRight: 4 }} />
@@ -498,6 +555,12 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: spacing.xl,
   },
+  prefillNote: {
+    ...typography.captionRegular,
+    color: colors.info,
+    marginTop: -spacing.md,
+    marginBottom: spacing.lg,
+  },
   originCard: {
     marginBottom: spacing.md,
   },
@@ -534,6 +597,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: spacing.sm,
+  },
+  routeLoadingText: {
+    ...typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textAlign: 'center',
     marginTop: spacing.sm,
   },
   routeStat: {
@@ -658,6 +728,9 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textPrimary,
     fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'right',
+    marginLeft: spacing.md,
   },
   summaryDivider: {
     height: StyleSheet.hairlineWidth,

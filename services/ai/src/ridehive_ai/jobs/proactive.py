@@ -115,8 +115,8 @@ def expire_stale_suggested_and_underfilled_pools(
                 """
                 INSERT INTO public.notifications (user_id, type, payload)
                 SELECT pm.user_id, 'pool_expired', jsonb_build_object(
-                  'pool_id', %s,
-                  'destination_name', %s,
+                  'pool_id', %s::text,
+                  'destination_name', %s::text,
                   'message', 'Pool expired before reaching minimum riders.'
                 )
                 FROM public.pool_members pm

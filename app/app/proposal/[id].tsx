@@ -74,7 +74,7 @@ export default function ProposalScreen() {
     if (accept) {
       router.replace({ pathname: '/pool/[id]', params: { id: proposal.poolId } });
     } else {
-      router.replace('/(tabs)/home');
+      router.dismissTo('/(tabs)/home');
     }
   };
 
@@ -105,8 +105,7 @@ export default function ProposalScreen() {
   }
 
   const isExpired =
-    proposal.poolStatus === 'expired' ||
-    (Boolean(proposal.proposalExpiresAt) && secondsLeft <= 0);
+    proposal.poolStatus === 'expired' || (Boolean(proposal.proposalExpiresAt) && secondsLeft <= 0);
   const savingPaise = Math.max(0, proposal.mySoloFareEstimatePaise - proposal.myShareEstimatePaise);
 
   return (

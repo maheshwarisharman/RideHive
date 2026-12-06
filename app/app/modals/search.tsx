@@ -9,34 +9,27 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import {
-  MapPin,
-  Calendar,
-  Users,
-  Search,
-  Bell,
-  Plus,
-  ArrowRight,
-  Clock,
-  Star,
-} from 'lucide-react-native';
+import { Search, Bell, Plus, Clock, Star } from 'lucide-react-native';
 import { FlashList } from '@shopify/flash-list';
 import * as Haptics from 'expo-haptics';
 import {
   ScreenHeader,
   Card,
   Button,
-  Chip,
   SeatIndicator,
   StatusBadge,
   Avatar,
   EmptyState,
   Toast,
-  Stepper,
   DateTimePickerModal,
 } from '../../src/components/ui';
 import { LocationPicker } from '../../src/features/maps/LocationPicker';
 import { LocationItem } from '../../src/features/maps/mapsService';
+import {
+  dateFromParam,
+  locationFromParams,
+  locationToParams,
+} from '../../src/features/maps/locationParams';
 import { searchService, PoolSearchResult } from '../../src/features/search/searchService';
 import { useAuthStore } from '../../src/features/auth/authStore';
 import { config } from '../../src/lib/config';
@@ -45,7 +38,13 @@ import { colors, radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function SearchModal() {
   const router = useRouter();
-  const searchParams = useLocalSearchParams<{ destName?: string; destLat?: string; destLng?: string }>();
+  const searchParams = useLocalSearchParams<{
+    destName?: string;
+    destLat?: string;
+    destLng?: string;
+    destPlaceId?: string;
+    departsAt?: string;
+  }>();
   const user = useAuthStore((state) => state.user);
 
   const [origin] = useState<LocationItem>({
@@ -54,18 +53,13 @@ export default function SearchModal() {
     longitude: config.campus.longitude,
   });
 
-  const [destination, setDestination] = useState<LocationItem | null>(() => {
-    if (searchParams.destName && searchParams.destLat && searchParams.destLng) {
-      return {
-        name: searchParams.destName,
-        latitude: parseFloat(searchParams.destLat),
-        longitude: parseFloat(searchParams.destLng),
-      };
-    }
-    return null;
-  });
+  const [destination, setDestination] = useState<LocationItem | null>(() =>
+    locationFromParams(searchParams)
+  );
 
-  const [departsAt, setDepartsAt] = useState<Date>(new Date());
+  const [departsAt, setDepartsAt] = useState<Date>(
+    () => dateFromParam(searchParams.departsAt) ?? new Date()
+  );
   const [timePickerVisible, setTimePickerVisible] = useState(false);
   const [seatsNeeded, setSeatsNeeded] = useState(1);
   const [results, setResults] = useState<PoolSearchResult[]>([]);
@@ -167,7 +161,16 @@ export default function SearchModal() {
     <Card
       variant="outlined"
       style={styles.poolCard}
-      onPress={() => router.push({ pathname: '/pool/[id]', params: { id: item.id } })}
+      onPress={() =>
+        router.push({
+          pathname: '/pool/[id]',
+          params: {
+            id: item.id,
+            detourBadge: item.detour_badge,
+            detourNote: item.detour_note,
+          },
+        })
+      }
     >
       <View style={styles.cardHeader}>
         <View style={styles.hostRow}>
@@ -180,16 +183,26 @@ export default function SearchModal() {
             </View>
           </View>
         </View>
-        <StatusBadge status={item.join_mode === 'instant' ? 'open' : 'pending'} label={item.join_mode === 'instant' ? 'Instant' : 'Approval'} />
+        <StatusBadge
+          status={item.join_mode === 'instant' ? 'open' : 'pending'}
+          label={item.join_mode === 'instant' ? 'Instant' : 'Approval'}
+        />
       </View>
 
       <View style={styles.routeSection}>
+        <View
+          style={[
+            styles.detourBadge,
+            item.detour_label === 'same_route' ? styles.detourBadgeSame : styles.detourBadgeDetour,
+          ]}
+        >
+          <Text style={styles.detourBadgeText}>{item.detour_badge}</Text>
+        </View>
         <Text style={styles.destName} numberOfLines={1}>
           {item.destination_name}
         </Text>
-        <Text style={styles.departureTime}>
-          Leaves {formatRideTime(item.departs_at)}
-        </Text>
+        <Text style={styles.detourNote}>{item.detour_note}</Text>
+        <Text style={styles.departureTime}>Leaves {formatRideTime(item.departs_at)}</Text>
       </View>
 
       <View style={styles.cardFooter}>
@@ -207,9 +220,7 @@ export default function SearchModal() {
       <ScreenHeader title="Find a Pool" showBack />
 
       <View style={styles.container}>
-        {toastMessage && (
-          <Toast message={toastMessage} type={toastType} style={styles.toast} />
-        )}
+        {toastMessage && <Toast message={toastMessage} type={toastType} style={styles.toast} />}
 
         {/* Search Inputs Header */}
         <View style={styles.searchHeader}>
@@ -218,6 +229,12 @@ export default function SearchModal() {
             onSelect={(loc) => {
               setDestination(loc);
               setSearched(false);
+              setResults([]);
+            }}
+            onClear={() => {
+              setDestination(null);
+              setSearched(false);
+              setResults([]);
             }}
             placeholder="Search destination"
           />
@@ -244,7 +261,13 @@ export default function SearchModal() {
         <DateTimePickerModal
           visible={timePickerVisible}
           value={departsAt}
-          onChange={(d) => setDepartsAt(d)}
+          onChange={(d) => {
+            setDepartsAt(d);
+            if (d.getTime() !== departsAt.getTime()) {
+              setSearched(false);
+              setResults([]);
+            }
+          }}
           onClose={() => setTimePickerVisible(false)}
         />
 
@@ -252,21 +275,31 @@ export default function SearchModal() {
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.primaryAction} />
-            <Text style={styles.loadingText}>Searching available campus pools...</Text>
+            <Text style={styles.loadingText}>Looking for rides on the way...</Text>
           </View>
         ) : searched && results.length === 0 ? (
           <ScrollView contentContainerStyle={styles.emptyContainer}>
             <EmptyState
               icon={<Search size={40} color={colors.textDisabled} />}
               title="No pools found"
-              description={`No open pools found for ${destination?.name || 'this destination'} around your time window.`}
+              description={`No open rides share the route to ${destination?.name || 'this destination'}, or a short detour off it, in the next two days.`}
             />
 
             <View style={styles.emptyActions}>
               <Button
                 title="Create a pool for this ride"
-                icon={<Plus size={18} color={colors.white} />}
-                onPress={() => router.push('/modals/create-pool')}
+                icon={<Plus size={18} color={colors.primaryActionText} />}
+                onPress={() => {
+                  if (!destination) {
+                    setToastMessage('Select a destination before creating a pool.');
+                    setToastType('error');
+                    return;
+                  }
+                  router.push({
+                    pathname: '/modals/create-pool',
+                    params: locationToParams(destination, departsAt),
+                  });
+                }}
                 style={styles.emptyActionBtn}
               />
               <Button
@@ -278,6 +311,14 @@ export default function SearchModal() {
               />
             </View>
           </ScrollView>
+        ) : !searched ? (
+          <View style={styles.promptContainer}>
+            <Text style={styles.promptText}>
+              {destination
+                ? `Search for pools to ${destination.name}.`
+                : 'Choose a destination, then search for pools leaving campus.'}
+            </Text>
+          </View>
         ) : (
           <View style={styles.listContainer}>
             {searched && (
@@ -354,6 +395,16 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: spacing.md,
   },
+  promptContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  promptText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
   listContainer: {
     flex: 1,
   },
@@ -408,6 +459,29 @@ const styles = StyleSheet.create({
   destName: {
     ...typography.heading,
     color: colors.textPrimary,
+  },
+  detourBadge: {
+    alignSelf: 'flex-start',
+    paddingVertical: 3,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+    marginBottom: spacing.xs,
+  },
+  detourBadgeSame: {
+    backgroundColor: colors.mint,
+  },
+  detourBadgeDetour: {
+    backgroundColor: colors.peach,
+  },
+  detourBadgeText: {
+    ...typography.caption,
+    color: colors.pine,
+    fontWeight: '600',
+  },
+  detourNote: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   departureTime: {
     ...typography.captionRegular,

@@ -99,12 +99,20 @@ jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({
     auth: {
       signInWithOtp: jest.fn().mockResolvedValue({ data: {}, error: null }),
-      verifyOtp: jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
-      signInWithPassword: jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
-      signUp: jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
+      verifyOtp: jest
+        .fn()
+        .mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
+      signInWithPassword: jest
+        .fn()
+        .mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
+      signUp: jest
+        .fn()
+        .mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } }, error: null }),
       getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
       signOut: jest.fn().mockResolvedValue({ error: null }),
-      onAuthStateChange: jest.fn().mockReturnValue({ data: { subscription: { unsubscribe: jest.fn() } } }),
+      onAuthStateChange: jest
+        .fn()
+        .mockReturnValue({ data: { subscription: { unsubscribe: jest.fn() } } }),
     },
     from: jest.fn(() => ({
       select: jest.fn().mockReturnThis(),
@@ -126,7 +134,10 @@ jest.mock('@supabase/supabase-js', () => ({
     channel: jest.fn(() => ({
       on: jest.fn().mockReturnThis(),
       subscribe: jest.fn().mockReturnThis(),
+      state: 'closed',
+      joinedOnce: false,
     })),
+    getChannels: jest.fn(() => []),
     removeChannel: jest.fn(),
   })),
 }));

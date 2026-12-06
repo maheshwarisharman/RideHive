@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { getDisplayName } from '../../lib/privacy';
 import { config } from '../../lib/config';
+import { rankSearchCandidates, readCoordinate, type SearchCandidate } from './detour';
 
 export interface PoolSearchResult {
   id: string;
@@ -20,6 +21,12 @@ export interface PoolSearchResult {
   estimated_fare_per_person: number;
   time_diff_minutes: number;
   dest_distance_m: number;
+  detour_minutes: number;
+  your_detour_minutes: number;
+  host_detour_minutes: number;
+  detour_label: 'same_route' | 'detour';
+  detour_badge: string;
+  detour_note: string;
 }
 
 export interface SearchParams {
@@ -33,32 +40,57 @@ export interface SearchParams {
   userId?: string | null;
 }
 
+const HORIZON_MS = 48 * 60 * 60 * 1000;
+const HORIZON_GRACE_MS = 30 * 60 * 1000;
+const FLEX_PAD_MS = 45 * 60 * 1000;
+
+const POOL_SELECT_WITH_LAT = `
+  id, host_id, origin_name, destination_name,
+  origin_latitude, origin_longitude, destination_latitude, destination_longitude,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  estimated_fare_min,
+  host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
+`;
+
+const POOL_SELECT_WITH_GEOG = `
+  id, host_id, origin_name, destination_name,
+  origin_geog, destination_geog,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  estimated_fare_min,
+  host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
+`;
+
+const POOL_SELECT_LAT_ONLY = `
+  id, host_id, origin_name, destination_name,
+  origin_latitude, origin_longitude, destination_latitude, destination_longitude,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  estimated_fare_min
+`;
+
+const POOL_SELECT_GEOG_ONLY = `
+  id, host_id, origin_name, destination_name,
+  origin_geog, destination_geog,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  estimated_fare_min
+`;
+
 export const searchService = {
   /**
-   * Search pools using PostGIS search_pools RPC
+   * Find open rides on the same route, or a short detour off it.
+   * The search_pools RPC only keeps destinations within ~1.5 km, so a Cyber Hub
+   * ride is invisible to an airport search. Candidates are read from open pools
+   * and scored here.
    */
   async searchPools(params: SearchParams): Promise<PoolSearchResult[]> {
     try {
-      const { data, error } = await (supabase.rpc as any)('search_pools', {
-        p_origin_lat: params.originLat,
-        p_origin_lng: params.originLng,
-        p_dest_lat: params.destLat,
-        p_dest_lng: params.destLng,
-        p_window_start: params.windowStart.toISOString(),
-        p_window_end: params.windowEnd.toISOString(),
-        p_seats_needed: params.seatsNeeded || 1,
-        p_user_id: params.userId || null,
-      });
-
-      if (error) {
-        console.error('search_pools RPC error:', error);
-        return [];
+      const rows = await fetchOpenPools(params);
+      if (rows != null) {
+        return scoreOpenPools(rows, params);
       }
-      return (data || []) as PoolSearchResult[];
     } catch (err) {
-      console.error('searchPools catch error:', err);
-      return [];
+      console.error('detour search failed, falling back to exact search:', err);
     }
+    return searchExactPools(params);
   },
 
   /**
@@ -233,3 +265,170 @@ export const searchService = {
     }
   },
 };
+
+async function queryOpenPools(select: string, earliestIso: string) {
+  return (supabase.from('pools') as any)
+    .select(select)
+    .eq('status', 'open')
+    .gte('departs_at', earliestIso)
+    .order('departs_at', { ascending: true })
+    .limit(100);
+}
+
+function rowHasCoordinates(row: any): boolean {
+  return (
+    readCoordinate(row?.origin_latitude, row?.origin_longitude, row?.origin_geog) != null &&
+    readCoordinate(row?.destination_latitude, row?.destination_longitude, row?.destination_geog) != null
+  );
+}
+
+async function fetchOpenPools(params: SearchParams): Promise<any[] | null> {
+  const earliestMs =
+    Math.min(params.windowStart.getTime(), Date.now() - HORIZON_GRACE_MS) - FLEX_PAD_MS;
+  const earliestIso = new Date(earliestMs).toISOString();
+  const selects = [
+    POOL_SELECT_WITH_LAT,
+    POOL_SELECT_WITH_GEOG,
+    POOL_SELECT_LAT_ONLY,
+    POOL_SELECT_GEOG_ONLY,
+  ];
+
+  let sawSuccess = false;
+  for (const select of selects) {
+    const { data, error } = await queryOpenPools(select, earliestIso);
+    if (error) {
+      console.error('open pool query failed:', error);
+      continue;
+    }
+    sawSuccess = true;
+    const rows = data || [];
+    if (rows.length === 0 || rows.some(rowHasCoordinates)) {
+      return rows;
+    }
+  }
+
+  return sawSuccess ? [] : null;
+}
+
+function hostFields(host: any) {
+  if (!host) {
+    return { host_name: 'Student', host_avatar_url: null as string | null, host_rating_avg: 0 };
+  }
+  const hostName = getDisplayName({
+    fullName: host.full_name,
+    branch: host.branch,
+    batch: host.batch,
+    privacyMode: host.privacy_mode,
+  });
+  return {
+    host_name: hostName,
+    host_avatar_url: host.privacy_mode === 'cohort' ? null : host.avatar_url ?? null,
+    host_rating_avg: Number(host.rating_avg) || 0,
+  };
+}
+
+function scoreOpenPools(rows: any[], params: SearchParams): PoolSearchResult[] {
+  const now = Date.now();
+  const seatsNeeded = params.seatsNeeded || 1;
+  const horizonStartMs = Math.min(params.windowStart.getTime(), now - HORIZON_GRACE_MS);
+  const horizonEndMs = Math.max(params.windowEnd.getTime(), now + HORIZON_MS);
+  const byId = new Map<string, any>();
+  const candidates: SearchCandidate[] = [];
+
+  for (const row of rows) {
+    const origin = readCoordinate(row.origin_latitude, row.origin_longitude, row.origin_geog);
+    const destination = readCoordinate(
+      row.destination_latitude,
+      row.destination_longitude,
+      row.destination_geog
+    );
+    if (!origin || !destination || !row.id) continue;
+    const totalSeats = Number(row.total_seats) || 0;
+    const seatsTaken = Number(row.seats_taken) || 0;
+    candidates.push({
+      id: String(row.id),
+      hostId: String(row.host_id),
+      origin,
+      destination,
+      destinationName: row.destination_name || 'Destination',
+      departsAtMs: new Date(row.departs_at).getTime(),
+      flexibilityMinutes: Number(row.flexibility_minutes) || 0,
+      seatsLeft: totalSeats - seatsTaken,
+    });
+    byId.set(String(row.id), row);
+  }
+
+  return rankSearchCandidates(candidates, {
+    origin: { lat: params.originLat, lng: params.originLng },
+    destination: { lat: params.destLat, lng: params.destLng },
+    windowStartMs: params.windowStart.getTime(),
+    windowEndMs: params.windowEnd.getTime(),
+    horizonStartMs,
+    horizonEndMs,
+    seatsNeeded,
+    userId: params.userId,
+  }).map((ranked) => {
+    const row = byId.get(ranked.id);
+    const totalSeats = Number(row.total_seats) || 0;
+    const seatsTaken = Number(row.seats_taken) || 0;
+    const host = hostFields(row.host);
+    return {
+      id: ranked.id,
+      host_id: String(row.host_id),
+      ...host,
+      origin_name: row.origin_name,
+      destination_name: row.destination_name,
+      departs_at: row.departs_at,
+      flexibility_minutes: Number(row.flexibility_minutes) || 0,
+      total_seats: totalSeats,
+      seats_taken: seatsTaken,
+      seats_left: totalSeats - seatsTaken,
+      status: row.status,
+      join_mode: row.join_mode,
+      estimated_fare_per_person: Math.round(
+        Number(row.estimated_fare_min || 0) / Math.max(seatsTaken + seatsNeeded, 1)
+      ),
+      time_diff_minutes: ranked.timeDiffMinutes,
+      dest_distance_m: ranked.destDistanceM,
+      detour_minutes: ranked.match.shownMinutes,
+      your_detour_minutes: ranked.match.yourDetourMinutes,
+      host_detour_minutes: ranked.match.hostDetourMinutes,
+      detour_label: ranked.match.label,
+      detour_badge: ranked.match.badge,
+      detour_note: ranked.match.note,
+    };
+  });
+}
+
+async function searchExactPools(params: SearchParams): Promise<PoolSearchResult[]> {
+  const { data, error } = await (supabase.rpc as any)('search_pools', {
+    p_origin_lat: params.originLat,
+    p_origin_lng: params.originLng,
+    p_dest_lat: params.destLat,
+    p_dest_lng: params.destLng,
+    p_window_start: params.windowStart.toISOString(),
+    p_window_end: params.windowEnd.toISOString(),
+    p_seats_needed: params.seatsNeeded || 1,
+    p_user_id: params.userId || null,
+  });
+
+  if (error) {
+    console.error('search_pools RPC error:', error);
+    return [];
+  }
+
+  return ((data || []) as PoolSearchResult[]).map((row) => {
+    const samePlace = Number(row.dest_distance_m) <= 2000;
+    return {
+      ...row,
+      detour_minutes: 0,
+      your_detour_minutes: 0,
+      host_detour_minutes: 0,
+      detour_label: samePlace ? 'same_route' : 'detour',
+      detour_badge: samePlace ? 'Same route' : 'Nearby destination',
+      detour_note: samePlace
+        ? 'This ride is going to the same place.'
+        : 'This ride ends near your destination.',
+    };
+  });
+}

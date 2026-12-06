@@ -13,6 +13,8 @@ web-build/
 ios/
 android/
 
+report/
+
 # Supabase
 supabase/.temp/
 supabase/.branches/

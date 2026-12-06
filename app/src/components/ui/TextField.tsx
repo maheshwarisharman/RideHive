@@ -17,6 +17,7 @@ export interface TextFieldProps extends TextInputProps {
   leadingIcon?: React.ReactNode;
   trailingIcon?: React.ReactNode;
   onTrailingIconPress?: () => void;
+  trailingAccessibilityLabel?: string;
   containerStyle?: ViewStyle;
 }
 
@@ -27,8 +28,11 @@ export const TextField: React.FC<TextFieldProps> = ({
   leadingIcon,
   trailingIcon,
   onTrailingIconPress,
+  trailingAccessibilityLabel,
   containerStyle,
   style,
+  onFocus,
+  onBlur,
   ...inputProps
 }) => {
   const [isFocused, setIsFocused] = useState(false);
@@ -47,8 +51,14 @@ export const TextField: React.FC<TextFieldProps> = ({
         <TextInput
           placeholderTextColor={colors.textDisabled}
           style={[styles.input, style]}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onFocus={(event) => {
+            setIsFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setIsFocused(false);
+            onBlur?.(event);
+          }}
           accessibilityLabel={label || inputProps.placeholder}
           {...inputProps}
         />
@@ -57,6 +67,8 @@ export const TextField: React.FC<TextFieldProps> = ({
             disabled={!onTrailingIconPress}
             onPress={onTrailingIconPress}
             style={styles.trailingIcon}
+            accessibilityRole={onTrailingIconPress ? 'button' : undefined}
+            accessibilityLabel={trailingAccessibilityLabel}
           >
             {trailingIcon}
           </TouchableOpacity>

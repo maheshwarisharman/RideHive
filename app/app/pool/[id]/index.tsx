@@ -57,7 +57,13 @@ import { aiStrings } from '../../../src/features/ai/strings';
 
 export default function PoolDetailScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, detourBadge, detourNote } = useLocalSearchParams<{
+    id: string;
+    detourBadge?: string;
+    detourNote?: string;
+  }>();
+  const detourBadgeText = Array.isArray(detourBadge) ? detourBadge[0] : detourBadge;
+  const detourNoteText = Array.isArray(detourNote) ? detourNote[0] : detourNote;
   const user = useAuthStore((state: any) => state.user);
 
   const [pool, setPool] = useState<DetailedPool | null>(null);
@@ -240,21 +246,6 @@ export default function PoolDetailScreen() {
     }
   };
 
-  // Close joining
-  const handleCloseJoining = async () => {
-    if (!pool) return;
-    setActionLoading(true);
-    const res = await poolLifecycleService.closePool(pool.id);
-    setActionLoading(false);
-
-    if (res.success) {
-      loadPool();
-    } else {
-      setToastMessage(res.error?.message || 'Failed to close pool.');
-      setToastType('error');
-    }
-  };
-
   // Cancel pool
   const handleCancelPool = () => {
     if (!pool) return;
@@ -382,6 +373,12 @@ export default function PoolDetailScreen() {
           <Text style={styles.originSubtitle}>
             Pickup from {pool.originName}
           </Text>
+          {detourBadgeText ? (
+            <View style={styles.detourCallout}>
+              <Text style={styles.detourCalloutBadge}>{detourBadgeText}</Text>
+              {detourNoteText ? <Text style={styles.detourCalloutNote}>{detourNoteText}</Text> : null}
+            </View>
+          ) : null}
 
           <View style={styles.metaRow}>
             <View style={styles.metaItem}>
@@ -606,16 +603,6 @@ export default function PoolDetailScreen() {
                 />
               )}
 
-              {isOpen && (
-                <Button
-                  title="Close Joining Early"
-                  variant="secondary"
-                  onPress={handleCloseJoining}
-                  loading={actionLoading}
-                  style={{ marginBottom: spacing.sm }}
-                />
-              )}
-
               {(isOpen || isBooked) && (
                 <Button
                   title="Complete Ride & Split Fare"
@@ -774,6 +761,23 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
     marginBottom: spacing.sm,
+  },
+  detourCallout: {
+    backgroundColor: colors.peach,
+    borderRadius: radii.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  detourCalloutBadge: {
+    ...typography.caption,
+    color: colors.pine,
+    fontWeight: '600',
+  },
+  detourCalloutNote: {
+    ...typography.captionRegular,
+    color: colors.textPrimary,
+    marginTop: 2,
   },
   metaRow: {
     flexDirection: 'row',

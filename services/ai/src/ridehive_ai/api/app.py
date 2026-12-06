@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
 
 from ridehive_ai.config.settings import ConfigCache, EnvSettings
 from ridehive_ai.db.connection import Database
@@ -138,6 +139,37 @@ def create_app(
     @app.post("/v1/jobs/nudges/evaluate", dependencies=[Depends(require_token_and_rate_limit)])
     def trigger_nudges(_: JobRunRequest) -> dict[str, Any]:
         return run_nudge_evaluation_job(database, settings, cfg_cache)
+
+    @app.post("/v1/jobs/demo/refresh", dependencies=[Depends(require_token_and_rate_limit)])
+    def trigger_demo_refresh(body: JobRunRequest) -> dict[str, Any]:
+        """Run the demo-facing AI pipeline in dependency order and record its result."""
+        try:
+            forecast = run_forecast_job(
+                database, settings, cfg_cache, run_key=f"{body.run_key}-forecast"
+            )
+            proactive = run_proactive_job(database, settings, cfg_cache)
+            nudges = run_nudge_evaluation_job(database, settings, cfg_cache)
+            result = {"forecast": forecast, "suggestions": proactive, "nudges": nudges}
+            run_status = "completed"
+            error = None
+        except Exception as exc:
+            result = None
+            run_status = "failed"
+            error = str(exc)[:500]
+            logger.exception("demo_ai_refresh_failed", run_key=body.run_key)
+
+        with database.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE public.ai_demo_refresh_runs
+                    SET status = %s, result = %s, error = %s, finished_at = now()
+                    WHERE run_key = %s
+                    """,
+                    (run_status, Jsonb(result) if result is not None else None, error, body.run_key),
+                )
+            conn.commit()
+        return {"status": run_status, "result": result, "error": error}
 
     @app.post(
         "/v1/jobs/aggregate-demand/run", dependencies=[Depends(require_token_and_rate_limit)]

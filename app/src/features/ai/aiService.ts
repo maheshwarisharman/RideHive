@@ -19,6 +19,7 @@ export interface SuggestedPoolCardItem {
   status: string;
   originKind: 'user_created' | 'system_suggested' | 'system_matched';
   womenOnly: boolean;
+  matchReason: string;
 }
 
 export interface RideRequestRecord {
@@ -83,6 +84,16 @@ export interface AcceptNudgeResult {
   };
 }
 
+export interface AiDemoRefreshStatus {
+  status: 'queued' | 'completed' | 'failed' | 'not_found';
+  result?: {
+    forecast?: Record<string, unknown>;
+    suggestions?: Record<string, unknown>;
+    nudges?: Record<string, unknown>;
+  } | null;
+  error?: string | null;
+}
+
 export interface AiInsightsData {
   isInternal: boolean;
   activeModel: {
@@ -125,6 +136,10 @@ interface RawPoolRow {
   status: string;
   origin_kind: 'user_created' | 'system_suggested' | 'system_matched';
   women_only: boolean;
+  hotspot_id: string | null;
+  direction: Direction | null;
+  destination_latitude: number;
+  destination_longitude: number;
 }
 
 interface RawNudgeRow {
@@ -165,27 +180,107 @@ type RpcInvoker = (
 
 function callRpc(fn: string, params?: Record<string, unknown>) {
   const rpc = supabase.rpc as unknown as RpcInvoker;
-  return rpc(fn, params);
+  // Supabase's rpc method reads `this.rest`; keep the client as its receiver.
+  return rpc.call(supabase, fn, params ?? {});
+}
+
+function distanceKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = radians(b.latitude - a.latitude);
+  const dLng = radians(b.longitude - a.longitude);
+  const lat1 = radians(a.latitude);
+  const lat2 = radians(b.latitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+let realtimeChannelSeq = 0;
+
+/**
+ * `supabase.channel(topic)` hands back the existing channel. Adding a
+ * `postgres_changes` listener after that channel has subscribed throws and
+ * the home screen's error boundary catches it. That happens when publishing
+ * a pool mounts a second Home while the first subscription is still joined.
+ */
+function channelForPostgresChanges(topic: string) {
+  const prefix = `realtime:${topic}`;
+  const stale = supabase
+    .getChannels()
+    .filter((channel) => channel.topic === prefix || channel.topic.startsWith(`${prefix}:`));
+  for (const channel of stale) {
+    void supabase.removeChannel(channel);
+  }
+
+  const open = (name: string) => {
+    const channel = supabase.channel(name);
+    const busy = channel.state === 'joined' || channel.state === 'joining' || channel.joinedOnce;
+    return busy ? null : channel;
+  };
+
+  const fresh = stale.length === 0 ? open(topic) : null;
+  if (fresh) return fresh;
+
+  realtimeChannelSeq += 1;
+  const retry = open(`${topic}:${realtimeChannelSeq}`);
+  if (retry) return retry;
+
+  realtimeChannelSeq += 1;
+  return supabase.channel(`${topic}:${realtimeChannelSeq}`);
 }
 
 export const aiService = {
+  async requestDemoRefresh(): Promise<{
+    nudgeCreated: boolean;
+    nudgeAvailable: boolean;
+    message: string | null;
+    error: string | null;
+  }> {
+    try {
+      const { data, error } = await callRpc('rpc_refresh_ai_demo');
+      if (error) return { nudgeCreated: false, nudgeAvailable: false, message: null, error: error.message };
+      const raw = (data || {}) as {
+        nudge_created?: boolean;
+        nudge_available?: boolean;
+        message?: string;
+      };
+      return {
+        nudgeCreated: Boolean(raw.nudge_created),
+        nudgeAvailable: Boolean(raw.nudge_available),
+        message: raw.message || null,
+        error: null,
+      };
+    } catch (err) {
+      return {
+        nudgeCreated: false,
+        nudgeAvailable: false,
+        message: null,
+        error: err instanceof Error ? err.message : 'Could not start the AI refresh.',
+      };
+    }
+  },
+
   async fetchSuggestedForYouPools(
     userId: string | null | undefined,
     womenOnlyEligible: boolean,
     limit: number = 3
   ): Promise<{ pools: SuggestedPoolCardItem[]; error: string | null }> {
     try {
-      const nowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const now = new Date();
+      const nowIso = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
+      const horizonIso = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
       let query = supabase
         .from('pools')
         .select(
-          'id, origin_name, destination_name, departs_at, window_start, window_end, total_seats, seats_taken, estimated_fare_min, estimated_total_fare_paise, status, origin_kind, women_only'
+          'id, origin_name, destination_name, destination_latitude, destination_longitude, departs_at, window_start, window_end, total_seats, seats_taken, estimated_fare_min, estimated_total_fare_paise, status, origin_kind, women_only, hotspot_id, direction'
         )
         .in('status', ['suggested', 'open'])
+        .in('origin_kind', ['system_suggested', 'system_matched'])
         .gte('departs_at', nowIso)
-        .order('origin_kind', { ascending: false })
+        .lte('departs_at', horizonIso)
         .order('departs_at', { ascending: true })
-        .limit(limit * 2);
+        .limit(60);
 
       if (!womenOnlyEligible) {
         query = query.eq('women_only', false);
@@ -196,11 +291,101 @@ export const aiService = {
         return { pools: [], error: error.message };
       }
 
-      const rows = (data || []) as unknown as RawPoolRow[];
-      const mapped = rows
-        .filter((p) => p.seats_taken < p.total_seats)
-        .slice(0, limit)
+      const rows = ((data || []) as unknown as RawPoolRow[]).filter(
+        (p) => p.seats_taken < p.total_seats
+      );
+
+      if (userId && rows.length > 0) {
+        const { data: memberships } = await supabase
+          .from('pool_members')
+          .select('pool_id')
+          .eq('user_id', userId)
+          .in('status', ['invited', 'pending', 'confirmed', 'joined']);
+        const memberPoolIds = new Set((memberships || []).map((m) => m.pool_id));
+        rows.splice(0, rows.length, ...rows.filter((p) => !memberPoolIds.has(p.id)));
+      }
+
+      // Personalize forecast pools using the rider's own recent and active requests.
+      // If the rider has no request history, keep a diverse, soonest-first fallback feed.
+      let intentRows: {
+        hotspot_id: string | null;
+        direction: Direction;
+        destination_name: string;
+        destination_latitude: number;
+        destination_longitude: number;
+      }[] = [];
+      if (userId) {
+        const recentIso = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
+        const { data: intents } = await supabase
+          .from('ride_requests')
+          .select('hotspot_id, direction, destination_name, destination_latitude, destination_longitude')
+          .eq('user_id', userId)
+          .gte('created_at', recentIso)
+          .in('status', ['open', 'proposed', 'matched', 'cancelled']);
+        intentRows = (intents || []) as typeof intentRows;
+      }
+
+      const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+      const intentKeys = new Set(intentRows.map((r) => `${r.hotspot_id || ''}:${r.direction}`));
+      const intentDestinations = new Set(intentRows.map((r) => normalize(r.destination_name)));
+      const scored = rows
         .map((p) => {
+          const exactRoute =
+            p.hotspot_id && intentKeys.has(`${p.hotspot_id}:${p.direction || 'other'}`);
+          const destinationMatch = intentDestinations.has(normalize(p.destination_name));
+          const nearestIntentKm = intentRows.reduce((nearest, intent) => {
+            if (intent.direction !== (p.direction || 'other')) return nearest;
+            return Math.min(
+              nearest,
+              distanceKm(
+                { latitude: p.destination_latitude, longitude: p.destination_longitude },
+                { latitude: intent.destination_latitude, longitude: intent.destination_longitude }
+              )
+            );
+          }, Number.POSITIVE_INFINITY);
+          const nearbyRoute = nearestIntentKm <= 5;
+          const minutesAway = Math.max(
+            0,
+            (new Date(p.departs_at).getTime() - now.getTime()) / 60000
+          );
+          const relevance = exactRoute
+            ? 120
+            : destinationMatch
+              ? 100
+              : nearbyRoute
+                ? 85 - nearestIntentKm * 5
+                : 0;
+          return {
+            pool: p,
+            score: relevance - minutesAway / 120,
+            matchReason:
+              relevance > 0
+                ? exactRoute || destinationMatch
+                  ? 'Matches your recent route'
+                  : 'Near a destination you recently requested'
+                : p.origin_kind === 'system_matched'
+                  ? 'Matched from active ride requests'
+                  : 'Forecasted campus demand',
+          };
+        })
+        .sort((a, b) => b.score - a.score || a.pool.departs_at.localeCompare(b.pool.departs_at));
+
+      const seenDestinations = new Set<string>();
+      const seenHotspots = new Set<string>();
+      const mapped = scored
+        .filter(({ pool }) => {
+          const destination = normalize(pool.destination_name);
+          if (
+            seenDestinations.has(destination) ||
+            (pool.hotspot_id !== null && seenHotspots.has(pool.hotspot_id))
+          )
+            return false;
+          seenDestinations.add(destination);
+          if (pool.hotspot_id) seenHotspots.add(pool.hotspot_id);
+          return true;
+        })
+        .slice(0, limit)
+        .map(({ pool: p, matchReason }) => {
           const totalPaise = p.estimated_total_fare_paise ?? p.estimated_fare_min;
           const denom = Math.max(2, p.seats_taken + 1);
           return {
@@ -218,10 +403,10 @@ export const aiService = {
             status: p.status,
             originKind: p.origin_kind,
             womenOnly: p.women_only,
+            matchReason,
           };
         });
 
-      void userId;
       return { pools: mapped, error: null };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not load suggested pools';
@@ -298,8 +483,7 @@ export const aiService = {
     requestId: string,
     onChange: (status: RequestStatus, matchedPoolId: string | null) => void
   ): () => void {
-    const channel = supabase
-      .channel(`ride-request:${requestId}`)
+    const channel = channelForPostgresChanges(`ride-request:${requestId}`)
       .on(
         'postgres_changes',
         {
@@ -342,7 +526,9 @@ export const aiService = {
       .single();
     const memberPromise = supabase
       .from('pool_members')
-      .select('status, detour_minutes, shift_minutes, share_estimate_paise, solo_fare_estimate_paise')
+      .select(
+        'status, detour_minutes, shift_minutes, share_estimate_paise, solo_fare_estimate_paise'
+      )
       .eq('pool_id', poolId)
       .eq('user_id', userId)
       .single();
@@ -438,8 +624,7 @@ export const aiService = {
   },
 
   subscribeToNudges(userId: string, onNewNudge: (nudge: NudgeRecord) => void): () => void {
-    const channel = supabase
-      .channel(`user-nudges:${userId}`)
+    const channel = channelForPostgresChanges(`user-nudges:${userId}`)
       .on(
         'postgres_changes',
         {

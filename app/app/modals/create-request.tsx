@@ -135,7 +135,11 @@ export default function CreateRideRequestModal() {
       <SafeAreaView style={styles.safeArea}>
         <ScreenHeader title={aiStrings.requestCreateTitle} showBack />
         <View style={styles.lookingContainer}>
-          <ActivityIndicator size="large" color={colors.pine} style={{ marginBottom: spacing.lg }} />
+          <ActivityIndicator
+            size="large"
+            color={colors.pine}
+            style={{ marginBottom: spacing.lg }}
+          />
           <Text style={styles.lookingTitle}>{aiStrings.requestLookingTitle}</Text>
           <Text style={styles.lookingSubtitle}>{aiStrings.requestLookingSubtitle}</Text>
           <Card variant="outlined" style={styles.lookingMetaCard}>
@@ -167,7 +171,11 @@ export default function CreateRideRequestModal() {
         {errorMsg && <Toast message={errorMsg} type="error" style={{ marginBottom: spacing.md }} />}
 
         <Text style={styles.sectionLabel}>Destination</Text>
-        <LocationPicker selectedLocation={destination} onSelect={setDestination} />
+        <LocationPicker
+          selectedLocation={destination}
+          onSelect={setDestination}
+          onClear={() => setDestination(null)}
+        />
 
         <Text style={[styles.sectionLabel, { marginTop: spacing.lg }]}>Preferred departure</Text>
         <TouchableOpacity
@@ -224,6 +232,7 @@ export default function CreateRideRequestModal() {
         <DateTimePickerModal
           visible={timePickerVisible}
           value={preferredDeparture}
+          minimumDate={new Date()}
           onChange={setPreferredDeparture}
           onClose={() => setTimePickerVisible(false)}
         />
