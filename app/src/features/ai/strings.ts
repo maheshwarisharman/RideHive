@@ -25,6 +25,12 @@ export const aiStrings = {
   requestCancelButton: 'Cancel request',
   womenOnlyToggleLabel: 'Women-only pool required',
   womenOnlyToggleHint: 'Match only into pools marked women-only.',
+  womenOnlyHostToggleLabel: 'Women-only pool',
+  womenOnlyHostToggleHint: 'Only riders who opted in on their profile can join.',
+  womenOnlySearchFilter: 'Women-only',
+  womenOnlySearchEmptyTitle: 'No women-only pools',
+  womenOnlySearchEmptyBody:
+    'Other pools match this route. Turn off Women-only to see them.',
   proposalTitle: 'We found a pool',
   proposalExpiredTitle: 'This proposal has expired',
   proposalAccept: 'Accept',

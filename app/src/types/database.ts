@@ -728,6 +728,7 @@ export type Database = {
           p_route_polyline?: string | null;
           p_route_distance_m?: number | null;
           p_route_duration_s?: number | null;
+          p_women_only?: boolean;
         };
         Returns: string;
       };

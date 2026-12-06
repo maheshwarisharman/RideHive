@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import {
 import { queryClient } from '../src/lib/queryClient';
 import { colors } from '../src/theme/tokens';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { SplashOverlay } from '../src/features/splash/SplashOverlay';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -25,7 +26,11 @@ export default function RootLayout() {
   });
 
   if (!fontsLoaded) {
-    return <View style={styles.loadingContainer} />;
+    return (
+      <View style={styles.loadingContainer}>
+        <StatusBar style="light" />
+      </View>
+    );
   }
 
   return (
@@ -33,25 +38,29 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-                animation: 'slide_from_right',
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="modals"
-                options={{
-                  presentation: 'modal',
+            <SplashOverlay>
+              <Stack
+                screenOptions={{
                   headerShown: false,
+                  contentStyle: { backgroundColor: colors.background },
+                  animation: 'slide_from_right',
                 }}
-              />
-            </Stack>
+              >
+                <Stack.Screen
+                  name="index"
+                  options={{ contentStyle: { backgroundColor: colors.pine } }}
+                />
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen
+                  name="modals"
+                  options={{
+                    presentation: 'modal',
+                    headerShown: false,
+                  }}
+                />
+              </Stack>
+            </SplashOverlay>
           </QueryClientProvider>
         </ErrorBoundary>
       </SafeAreaProvider>
@@ -66,6 +75,6 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.pine,
   },
 });

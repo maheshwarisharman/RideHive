@@ -4,6 +4,7 @@ import {
   FlatList,
   Keyboard,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,8 +15,9 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowUp, Clock, AlertCircle, MessageSquare, Lock } from 'lucide-react-native';
-import { ScreenHeader, Avatar } from '../../../src/components/ui';
+import { ScreenHeader, Avatar, Chip } from '../../../src/components/ui';
 import { chatService, ChatMessage } from '../../../src/features/chat/chatService';
+import { QUICK_REPLIES } from '../../../src/features/chat/quickReplies';
 import { poolLifecycleService, DetailedPool } from '../../../src/features/pools/poolLifecycleService';
 import { useAuthStore } from '../../../src/features/auth/authStore';
 import { colors, radii, spacing, typography } from '../../../src/theme/tokens';
@@ -154,11 +156,11 @@ export default function PoolChatScreen() {
         (pool.departsAt && new Date().getTime() - new Date(pool.departsAt).getTime() > 24 * 60 * 60 * 1000))
   );
 
-  const handleSend = useCallback(async () => {
-    const text = inputText.trim();
+  const deliverMessage = useCallback(async (rawText: string, clearDraft: boolean) => {
+    const text = rawText.trim();
     if (!text || !id || sending || isArchived) return;
 
-    setInputText('');
+    if (clearDraft) setInputText('');
     setSending(true);
 
     const tempId = `temp-${Date.now()}`;
@@ -188,7 +190,18 @@ export default function PoolChatScreen() {
         prev.map((m) => (m.id === tempId ? { ...m, isPending: false, failed: true } : m))
       );
     }
-  }, [inputText, id, sending, isArchived, user?.id]);
+  }, [id, sending, isArchived, user?.id]);
+
+  const handleSend = useCallback(() => {
+    deliverMessage(inputText, true);
+  }, [deliverMessage, inputText]);
+
+  const handleQuickReply = useCallback(
+    (label: string) => {
+      deliverMessage(label, false);
+    },
+    [deliverMessage]
+  );
 
   const renderItem = useCallback(
     ({ item }: { item: ChatMessage }) => {
@@ -279,7 +292,24 @@ export default function PoolChatScreen() {
             </Text>
           </View>
         ) : (
-          <View style={styles.inputContainer}>
+          <View style={styles.composer}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.quickReplies}
+            >
+              {QUICK_REPLIES.map((reply) => (
+                <Chip
+                  key={reply.id}
+                  label={reply.label}
+                  disabled={sending}
+                  onPress={() => handleQuickReply(reply.label)}
+                  style={styles.quickReplyChip}
+                />
+              ))}
+            </ScrollView>
+            <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
               placeholder="Message your pool members..."
@@ -304,6 +334,7 @@ export default function PoolChatScreen() {
                 color={inputText.trim().length === 0 || sending ? '#A0A0A0' : '#FFFFFF'}
               />
             </TouchableOpacity>
+            </View>
           </View>
         )}
       </View>
@@ -438,13 +469,24 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginLeft: spacing.sm,
   },
+  composer: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  quickReplies: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    alignItems: 'center',
+  },
+  quickReplyChip: {
+    marginBottom: 0,
+  },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
   input: {

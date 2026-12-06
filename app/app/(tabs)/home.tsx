@@ -70,7 +70,7 @@ export default function HomeScreen() {
       }
       const [soonPools, suggestedRes] = await Promise.all([
         searchService.fetchLeavingSoonPools(4, user?.id),
-        aiService.fetchSuggestedForYouPools(user?.id, false, 3),
+        aiService.fetchSuggestedForYouPools(user?.id, 3),
       ]);
       setLeavingSoon(soonPools);
       setSuggestedPools(suggestedRes.pools);

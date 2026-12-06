@@ -238,6 +238,9 @@ describe('AI Features Mobile Components', () => {
         error={null}
         onRetry={onRetry}
         onSelectPool={onSelect}
+        refreshingDemo={false}
+        demoRefreshMessage={null}
+        onRefreshDemo={() => {}}
       />
     );
     expect(screen.getByTestId('suggested-skeleton')).toBeTruthy();
@@ -249,6 +252,9 @@ describe('AI Features Mobile Components', () => {
         error="Network offline"
         onRetry={onRetry}
         onSelectPool={onSelect}
+        refreshingDemo={false}
+        demoRefreshMessage={null}
+        onRefreshDemo={() => {}}
       />
     );
     await fireEvent.press(screen.getByText('Try again'));
@@ -272,12 +278,17 @@ describe('AI Features Mobile Components', () => {
             status: 'suggested',
             originKind: 'system_suggested',
             womenOnly: true,
+            matchReason: 'Popular route from campus',
+            headline: 'IGI Airport T3',
           },
         ]}
         loading={false}
         error={null}
         onRetry={onRetry}
         onSelectPool={onSelect}
+        refreshingDemo={false}
+        demoRefreshMessage={null}
+        onRefreshDemo={() => {}}
       />
     );
     expect(screen.getByText('IGI Airport T3')).toBeTruthy();

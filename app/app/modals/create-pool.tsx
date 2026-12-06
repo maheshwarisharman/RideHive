@@ -4,13 +4,14 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  Switch,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Calendar, Users, Info } from 'lucide-react-native';
+import { Calendar, Users, Info, Shield } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {
   Button,
@@ -33,7 +34,10 @@ import {
   locationToParams,
 } from '../../src/features/maps/locationParams';
 import { poolService } from '../../src/features/pools/poolService';
+import { useAuthStore } from '../../src/features/auth/authStore';
+import { aiStrings } from '../../src/features/ai/strings';
 import { config } from '../../src/lib/config';
+import { supabase } from '../../src/lib/supabase';
 import {
   formatPaise,
   formatRideTime,
@@ -44,6 +48,7 @@ import { colors, radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function CreatePoolModal() {
   const router = useRouter();
+  const user = useAuthStore((state) => state.user);
   const routeParams = useLocalSearchParams<{
     destName?: string;
     destLat?: string;
@@ -80,11 +85,33 @@ export default function CreatePoolModal() {
   const [totalSeats, setTotalSeats] = useState<number>(4);
   const [joinMode, setJoinMode] = useState<'instant' | 'approval'>('instant');
   const [note, setNote] = useState<string>('');
+  const [womenOnlyEligible, setWomenOnlyEligible] = useState(false);
+  const [womenOnly, setWomenOnly] = useState(false);
 
   // Step 4: Liquidity matches & publishing
   const [liquidityMatches, setLiquidityMatches] = useState<any[]>([]);
   const [publishLoading, setPublishLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+
+    supabase
+      .from('profiles')
+      .select('women_only_eligible')
+      .eq('id', user.id)
+      .single()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const row = data as unknown as { women_only_eligible?: boolean };
+        setWomenOnlyEligible(Boolean(row.women_only_eligible));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   // When destination changes, calculate route
   useEffect(() => {
@@ -168,6 +195,7 @@ export default function CreatePoolModal() {
       totalSeats,
       joinMode,
       note: note || undefined,
+      womenOnly: womenOnlyEligible && womenOnly,
       routePolyline: routeData?.polyline,
       routeDistanceM: routeData?.distanceM,
       routeDurationS: routeData?.durationS,
@@ -384,6 +412,27 @@ export default function CreatePoolModal() {
                   : 'You will receive a notification to approve or decline each join request.'}
               </Text>
 
+              {womenOnlyEligible && (
+                <Card variant="outlined" style={styles.womenOnlyCard}>
+                  <View style={styles.womenOnlyRow}>
+                    <View style={styles.womenOnlyCopy}>
+                      <View style={styles.womenOnlyTitleRow}>
+                        <Shield size={16} color={colors.info} style={{ marginRight: spacing.xs }} />
+                        <Text style={styles.womenOnlyTitle}>{aiStrings.womenOnlyHostToggleLabel}</Text>
+                      </View>
+                      <Text style={styles.womenOnlyHint}>{aiStrings.womenOnlyHostToggleHint}</Text>
+                    </View>
+                    <Switch
+                      value={womenOnly}
+                      onValueChange={setWomenOnly}
+                      trackColor={{ false: colors.border, true: colors.info }}
+                      thumbColor={colors.white}
+                      accessibilityLabel={aiStrings.womenOnlyHostToggleLabel}
+                    />
+                  </View>
+                </Card>
+              )}
+
               <Text style={styles.sectionHeading}>Note for co-riders (Optional)</Text>
               <TextField
                 placeholder="e.g. Booking Uber Premier. Meet at BMU Gate 1 by 6:25 PM."
@@ -480,6 +529,15 @@ export default function CreatePoolModal() {
                     {joinMode === 'instant' ? 'Instant join' : 'Host approval'}
                   </Text>
                 </View>
+                {womenOnlyEligible && womenOnly ? (
+                  <>
+                    <View style={styles.summaryDivider} />
+                    <View style={styles.summaryRow}>
+                      <Text style={styles.summaryLabel}>Access</Text>
+                      <Text style={styles.summaryValue}>{aiStrings.womenOnlyBadge}</Text>
+                    </View>
+                  </>
+                ) : null}
               </Card>
 
               {/* Fare Estimate Card */}
@@ -772,5 +830,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textSecondary,
     flex: 1,
+  },
+  womenOnlyCard: {
+    marginTop: spacing.lg,
+    padding: spacing.md,
+  },
+  womenOnlyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  womenOnlyCopy: {
+    flex: 1,
+    marginRight: spacing.md,
+  },
+  womenOnlyTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  womenOnlyTitle: {
+    ...typography.bodyMedium,
+    color: colors.textPrimary,
+  },
+  womenOnlyHint: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
 });
