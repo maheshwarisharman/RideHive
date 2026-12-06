@@ -16,6 +16,7 @@ import {
   ScreenHeader,
   Card,
   Button,
+  Chip,
   SeatIndicator,
   StatusBadge,
   Avatar,
@@ -30,9 +31,15 @@ import {
   locationFromParams,
   locationToParams,
 } from '../../src/features/maps/locationParams';
-import { searchService, PoolSearchResult } from '../../src/features/search/searchService';
+import {
+  applyWomenOnlyFilter,
+  searchService,
+  PoolSearchResult,
+} from '../../src/features/search/searchService';
+import { aiStrings } from '../../src/features/ai/strings';
 import { useAuthStore } from '../../src/features/auth/authStore';
 import { config } from '../../src/lib/config';
+import { supabase } from '../../src/lib/supabase';
 import { formatPaise, formatRideTime } from '../../src/lib/formatters';
 import { colors, radii, spacing, typography } from '../../src/theme/tokens';
 
@@ -62,11 +69,35 @@ export default function SearchModal() {
   );
   const [timePickerVisible, setTimePickerVisible] = useState(false);
   const [seatsNeeded, setSeatsNeeded] = useState(1);
+  const [womenOnlyEligible, setWomenOnlyEligible] = useState(false);
+  const [womenOnlyOnly, setWomenOnlyOnly] = useState(false);
   const [results, setResults] = useState<PoolSearchResult[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'info' | 'success' | 'error'>('info');
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+
+    supabase
+      .from('profiles')
+      .select('women_only_eligible')
+      .eq('id', user.id)
+      .single()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const row = data as unknown as { women_only_eligible?: boolean };
+        setWomenOnlyEligible(Boolean(row.women_only_eligible));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  const visibleResults = applyWomenOnlyFilter(results, womenOnlyEligible && womenOnlyOnly);
 
   const executeSearch = async () => {
     if (!destination) {
@@ -190,13 +221,20 @@ export default function SearchModal() {
       </View>
 
       <View style={styles.routeSection}>
-        <View
-          style={[
-            styles.detourBadge,
-            item.detour_label === 'same_route' ? styles.detourBadgeSame : styles.detourBadgeDetour,
-          ]}
-        >
-          <Text style={styles.detourBadgeText}>{item.detour_badge}</Text>
+        <View style={styles.badgeRow}>
+          <View
+            style={[
+              styles.detourBadge,
+              item.detour_label === 'same_route' ? styles.detourBadgeSame : styles.detourBadgeDetour,
+            ]}
+          >
+            <Text style={styles.detourBadgeText}>{item.detour_badge}</Text>
+          </View>
+          {item.women_only ? (
+            <View style={styles.womenOnlyBadge}>
+              <Text style={styles.womenOnlyBadgeText}>{aiStrings.womenOnlyBadge}</Text>
+            </View>
+          ) : null}
         </View>
         <Text style={styles.destName} numberOfLines={1}>
           {item.destination_name}
@@ -256,6 +294,15 @@ export default function SearchModal() {
               style={styles.searchButton}
             />
           </View>
+          {womenOnlyEligible ? (
+            <View style={styles.filterRow}>
+              <Chip
+                label={aiStrings.womenOnlySearchFilter}
+                selected={womenOnlyOnly}
+                onPress={() => setWomenOnlyOnly((current) => !current)}
+              />
+            </View>
+          ) : null}
         </View>
 
         <DateTimePickerModal
@@ -277,15 +324,28 @@ export default function SearchModal() {
             <ActivityIndicator size="large" color={colors.primaryAction} />
             <Text style={styles.loadingText}>Looking for rides on the way...</Text>
           </View>
-        ) : searched && results.length === 0 ? (
+        ) : searched && visibleResults.length === 0 ? (
           <ScrollView contentContainerStyle={styles.emptyContainer}>
             <EmptyState
               icon={<Search size={40} color={colors.textDisabled} />}
-              title="No pools found"
-              description={`No open rides share the route to ${destination?.name || 'this destination'}, or a short detour off it, in the next two days.`}
+              title={
+                results.length > 0 ? aiStrings.womenOnlySearchEmptyTitle : 'No pools found'
+              }
+              description={
+                results.length > 0
+                  ? aiStrings.womenOnlySearchEmptyBody
+                  : `No open rides share the route to ${destination?.name || 'this destination'}, or a short detour off it, in the next two days.`
+              }
             />
 
             <View style={styles.emptyActions}>
+              {results.length > 0 ? (
+                <Button
+                  title="Show all pools"
+                  onPress={() => setWomenOnlyOnly(false)}
+                  style={styles.emptyActionBtn}
+                />
+              ) : null}
               <Button
                 title="Create a pool for this ride"
                 icon={<Plus size={18} color={colors.primaryActionText} />}
@@ -323,11 +383,11 @@ export default function SearchModal() {
           <View style={styles.listContainer}>
             {searched && (
               <Text style={styles.resultsCount}>
-                {results.length} {results.length === 1 ? 'pool' : 'pools'} found
+                {visibleResults.length} {visibleResults.length === 1 ? 'pool' : 'pools'} found
               </Text>
             )}
             <FlashList
-              data={results}
+              data={visibleResults}
               renderItem={renderPoolItem}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
@@ -383,6 +443,29 @@ const styles = StyleSheet.create({
   },
   searchButton: {
     minWidth: 90,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    marginTop: spacing.sm,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  womenOnlyBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.peach,
+    paddingVertical: 3,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+    marginBottom: spacing.xs,
+    marginLeft: spacing.xs,
+  },
+  womenOnlyBadgeText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '600',
   },
   loadingContainer: {
     flex: 1,

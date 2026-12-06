@@ -1,4 +1,4 @@
-import { searchService } from '../searchService';
+import { applyWomenOnlyFilter, searchService, type PoolSearchResult } from '../searchService';
 
 describe('searchService', () => {
   it('constructs correct search parameters', async () => {
@@ -19,5 +19,15 @@ describe('searchService', () => {
   it('handles empty results gracefully', async () => {
     const results = await searchService.fetchLeavingSoonPools(5);
     expect(Array.isArray(results)).toBe(true);
+  });
+
+  it('keeps every pool until women-only is requested', () => {
+    const pools = [
+      { women_only: false },
+      { women_only: true },
+    ] as PoolSearchResult[];
+
+    expect(applyWomenOnlyFilter(pools, false)).toHaveLength(2);
+    expect(applyWomenOnlyFilter(pools, true)).toEqual([pools[1]]);
   });
 });

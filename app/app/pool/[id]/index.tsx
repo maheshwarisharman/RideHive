@@ -54,6 +54,8 @@ import { RatingModal } from '../../../src/features/safety/RatingModal';
 import { ReportModal } from '../../../src/features/safety/ReportModal';
 import { aiService } from '../../../src/features/ai/aiService';
 import { aiStrings } from '../../../src/features/ai/strings';
+import { chatService } from '../../../src/features/chat/chatService';
+import { RUNNING_LATE_MESSAGE } from '../../../src/features/chat/quickReplies';
 
 export default function PoolDetailScreen() {
   const router = useRouter();
@@ -70,6 +72,7 @@ export default function PoolDetailScreen() {
   const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [lateSending, setLateSending] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'info' | 'success' | 'error'>('info');
 
@@ -206,6 +209,22 @@ export default function PoolDetailScreen() {
     ]);
   };
 
+  const handleRunningLate = async () => {
+    if (!pool || lateSending) return;
+    setLateSending(true);
+    const res = await chatService.sendMessage(pool.id, RUNNING_LATE_MESSAGE, user?.id);
+    setLateSending(false);
+
+    if (res.success) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToastType('success');
+      setToastMessage('Told the pool you are running 5 min late.');
+    } else {
+      setToastType('error');
+      setToastMessage('Could not send that update. Open the pool chat and try again.');
+    }
+  };
+
   // Approve member
   const handleApprove = async (targetUserId: string) => {
     if (!pool) return;
@@ -317,6 +336,13 @@ export default function PoolDetailScreen() {
             ? 'Completed'
             : pool.status.toUpperCase();
 
+  const chatClosed =
+    isCompleted ||
+    isCancelled ||
+    Boolean(
+      pool.departsAt &&
+        Date.now() - new Date(pool.departsAt).getTime() > 24 * 60 * 60 * 1000
+    );
   const pendingRequests = isHost ? pool.members.filter((m: PoolMemberInfo) => m.status === 'pending') : [];
   const confirmedMembers = pool.members.filter((m: PoolMemberInfo) => m.status === 'confirmed');
 
@@ -546,6 +572,16 @@ export default function PoolDetailScreen() {
 
         {/* ACTION BUTTONS */}
         <View style={styles.actionsContainer}>
+          {(isHost || isMember) && !chatClosed && (
+            <Button
+              title="Running 5 min late"
+              variant="secondary"
+              onPress={handleRunningLate}
+              loading={lateSending}
+              style={{ marginBottom: spacing.sm }}
+            />
+          )}
+
           {/* Guest / Non-member Action */}
           {!isHost && !isMember && !isPending && (isOpen || isSuggested) && (
             <Button

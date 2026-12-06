@@ -1,72 +1,61 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '../src/lib/supabase';
 import { authService } from '../src/features/auth/authService';
 import { useAuthStore } from '../src/features/auth/authStore';
-import { colors, typography, spacing } from '../src/theme/tokens';
+import { useSplashGate } from '../src/features/splash/SplashOverlay';
+import { colors } from '../src/theme/tokens';
+
+const NAV_SETTLE_MS = 480;
+
+type Destination = '/(tabs)/home' | '/(auth)/sign-in';
 
 export default function IndexScreen() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);
+  const reportReady = useSplashGate();
+  const destinationRef = useRef<Destination>('/(auth)/sign-in');
 
   useEffect(() => {
     let active = true;
 
-    const routeFromSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!active) return;
-
-      if (session) {
-        useAuthStore.getState().setSession(session);
-        await authService.fetchProfiles(session.user.id);
+    const openApp = async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
         if (!active) return;
-        router.replace('/(tabs)/home');
-      } else {
-        router.replace('/(auth)/sign-in');
+
+        if (session) {
+          useAuthStore.getState().setSession(session);
+          await authService.fetchProfiles(session.user.id);
+          if (!active) return;
+          destinationRef.current = '/(tabs)/home';
+        }
+      } catch {
+        destinationRef.current = '/(auth)/sign-in';
       }
 
-      if (active) setChecking(false);
+      if (!active) return;
+      router.replace(destinationRef.current);
+      // Replace unmounts this screen. The splash lives above the stack, so the
+      // timer still has to tell it the next screen has had a moment to settle.
+      setTimeout(reportReady, NAV_SETTLE_MS);
     };
 
-    routeFromSession().catch(() => {
-      if (!active) return;
-      router.replace('/(auth)/sign-in');
-      setChecking(false);
-    });
+    openApp();
 
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [reportReady, router]);
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>RideHive</Text>
-      <Text style={styles.subtitle}>BML Munjal University Campus Pooling</Text>
-      {checking && <ActivityIndicator size="small" color={colors.primaryAction} style={styles.loader} />}
-    </View>
-  );
+  return <View style={styles.hold} />;
 }
 
 const styles = StyleSheet.create({
-  container: {
+  hold: {
     flex: 1,
-    backgroundColor: colors.background,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.xl,
-  },
-  title: {
-    ...typography.display,
-    color: colors.textPrimary,
-    marginBottom: spacing.xs,
-  },
-  subtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  loader: {
-    marginTop: spacing.xl,
+    backgroundColor: colors.pine,
   },
 });

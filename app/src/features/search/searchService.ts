@@ -27,6 +27,7 @@ export interface PoolSearchResult {
   detour_label: 'same_route' | 'detour';
   detour_badge: string;
   detour_note: string;
+  women_only: boolean;
 }
 
 export interface SearchParams {
@@ -47,7 +48,7 @@ const FLEX_PAD_MS = 45 * 60 * 1000;
 const POOL_SELECT_WITH_LAT = `
   id, host_id, origin_name, destination_name,
   origin_latitude, origin_longitude, destination_latitude, destination_longitude,
-  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode, women_only,
   estimated_fare_min,
   host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
 `;
@@ -55,7 +56,7 @@ const POOL_SELECT_WITH_LAT = `
 const POOL_SELECT_WITH_GEOG = `
   id, host_id, origin_name, destination_name,
   origin_geog, destination_geog,
-  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode, women_only,
   estimated_fare_min,
   host:profiles!pools_host_id_fkey(full_name, avatar_url, rating_avg, branch, batch, privacy_mode)
 `;
@@ -63,16 +64,24 @@ const POOL_SELECT_WITH_GEOG = `
 const POOL_SELECT_LAT_ONLY = `
   id, host_id, origin_name, destination_name,
   origin_latitude, origin_longitude, destination_latitude, destination_longitude,
-  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode, women_only,
   estimated_fare_min
 `;
 
 const POOL_SELECT_GEOG_ONLY = `
   id, host_id, origin_name, destination_name,
   origin_geog, destination_geog,
-  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode,
+  departs_at, flexibility_minutes, total_seats, seats_taken, status, join_mode, women_only,
   estimated_fare_min
 `;
+
+export function applyWomenOnlyFilter(
+  pools: PoolSearchResult[],
+  womenOnlyOnly: boolean
+): PoolSearchResult[] {
+  if (!womenOnlyOnly) return pools;
+  return pools.filter((pool) => pool.women_only);
+}
 
 export const searchService = {
   /**
@@ -397,6 +406,7 @@ function scoreOpenPools(rows: any[], params: SearchParams): PoolSearchResult[] {
       detour_label: ranked.match.label,
       detour_badge: ranked.match.badge,
       detour_note: ranked.match.note,
+      women_only: Boolean(row.women_only),
     };
   });
 }
@@ -418,7 +428,7 @@ async function searchExactPools(params: SearchParams): Promise<PoolSearchResult[
     return [];
   }
 
-  return ((data || []) as PoolSearchResult[]).map((row) => {
+  const mapped: PoolSearchResult[] = ((data || []) as PoolSearchResult[]).map((row) => {
     const samePlace = Number(row.dest_distance_m) <= 2000;
     return {
       ...row,
@@ -430,6 +440,28 @@ async function searchExactPools(params: SearchParams): Promise<PoolSearchResult[
       detour_note: samePlace
         ? 'This ride is going to the same place.'
         : 'This ride ends near your destination.',
+      women_only: Boolean(row.women_only),
     };
   });
+
+  return hydrateWomenOnly(mapped);
+}
+
+async function hydrateWomenOnly(rows: PoolSearchResult[]): Promise<PoolSearchResult[]> {
+  if (rows.length === 0) return rows;
+
+  const { data, error } = await (supabase.from('pools') as any)
+    .select('id, women_only')
+    .in('id', rows.map((row) => row.id));
+
+  if (error || !data) return rows;
+
+  const flags = new Map<string, boolean>(
+    (data as { id: string; women_only: boolean }[]).map((row) => [String(row.id), Boolean(row.women_only)])
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    women_only: flags.get(row.id) ?? row.women_only,
+  }));
 }

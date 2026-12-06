@@ -95,14 +95,17 @@ export const SuggestedPoolsSection: React.FC<SuggestedPoolsSectionProps> = ({
                 </View>
 
                 <Text style={styles.destination} numberOfLines={1}>
-                  {pool.destinationName}
+                  {pool.headline || pool.destinationName}
+                </Text>
+                <Text style={styles.routeText} numberOfLines={1}>
+                  {pool.originName} → {pool.destinationName}
                 </Text>
                 <Text style={styles.windowText}>
                   {pool.windowStart && pool.windowEnd
                     ? `${formatRideTime(pool.windowStart)} – ${formatRideTime(pool.windowEnd)}`
                     : `Departs around ${formatRideTime(pool.departsAt)}`}
                 </Text>
-                <Text style={styles.reasonText}>{pool.matchReason}</Text>
+                {pool.matchReason ? <Text style={styles.reasonText}>{pool.matchReason}</Text> : null}
 
                 <View style={styles.footer}>
                   <View>
@@ -209,6 +212,11 @@ const styles = StyleSheet.create({
   destination: {
     ...typography.heading,
     color: colors.textPrimary,
+  },
+  routeText: {
+    ...typography.captionRegular,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   windowText: {
     ...typography.captionRegular,

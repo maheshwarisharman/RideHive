@@ -21,6 +21,7 @@ export interface CreatePoolPayload {
   totalSeats: number;
   joinMode: 'instant' | 'approval';
   note?: string;
+  womenOnly?: boolean;
   routePolyline?: string | null;
   routeDistanceM?: number;
   routeDurationS?: number;
@@ -109,6 +110,7 @@ export const poolService = {
         p_route_polyline: payload.routePolyline || null,
         p_route_distance_m: payload.routeDistanceM || null,
         p_route_duration_s: payload.routeDurationS || null,
+        p_women_only: Boolean(payload.womenOnly),
       });
 
       if (error) return { poolId: null, error };

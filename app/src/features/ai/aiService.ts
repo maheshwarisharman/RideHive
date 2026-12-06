@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import { NudgePayload, NudgeType } from './nudgeTemplates';
+import { rankSuggestions, RiderIntent, SuggestionCandidate } from './suggestRanking';
 
 export type Direction = 'from_campus' | 'to_campus' | 'other';
 export type RequestStatus = 'open' | 'proposed' | 'matched' | 'cancelled' | 'expired';
@@ -20,6 +21,8 @@ export interface SuggestedPoolCardItem {
   originKind: 'user_created' | 'system_suggested' | 'system_matched';
   womenOnly: boolean;
   matchReason: string;
+  /** Off-campus end of the trip, so a ride back to campus isn't titled with the campus name. */
+  headline: string;
 }
 
 export interface RideRequestRecord {
@@ -128,6 +131,8 @@ interface RawPoolRow {
   women_only: boolean;
   hotspot_id: string | null;
   direction: Direction | null;
+  origin_latitude: number;
+  origin_longitude: number;
   destination_latitude: number;
   destination_longitude: number;
 }
@@ -174,22 +179,58 @@ function callRpc(fn: string, params?: Record<string, unknown>) {
   return rpc.call(supabase, fn, params ?? {});
 }
 
-function distanceKm(
-  a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number }
-) {
-  const radians = (degrees: number) => (degrees * Math.PI) / 180;
-  const dLat = radians(b.latitude - a.latitude);
-  const dLng = radians(b.longitude - a.longitude);
-  const lat1 = radians(a.latitude);
-  const lat2 = radians(b.latitude);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+let realtimeChannelSeq = 0;
+
+const SUGGESTED_POOL_COLUMNS =
+  'id, origin_name, destination_name, origin_latitude, origin_longitude, destination_latitude, destination_longitude, departs_at, window_start, window_end, total_seats, seats_taken, estimated_fare_min, estimated_total_fare_paise, status, origin_kind, women_only, hotspot_id, direction';
+
+const GENERIC_PLACE_TOKENS = new Set([
+  'metro',
+  'station',
+  'gurugram',
+  'gurgaon',
+  'delhi',
+  'city',
+  'centre',
+  'center',
+  'terminal',
+  'airport',
+  'railway',
+  'mall',
+  'campus',
+  'gate',
+  'main',
+  'bml',
+  'munjal',
+  'university',
+  'international',
+  'domestic',
+  'new',
+  'road',
+]);
+
+/** A single safe token for a PostgREST ilike filter. Commas and punctuation would break `.or()`. */
+function distinctivePlaceToken(name: string) {
+  const token = name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .find((part) => part.length >= 3 && !GENERIC_PLACE_TOKENS.has(part));
+  return token || '';
 }
 
-let realtimeChannelSeq = 0;
+function suggestedPoolQuery(nowIso: string, horizonIso: string, womenOnlyEligible: boolean) {
+  let query = supabase
+    .from('pools')
+    .select(SUGGESTED_POOL_COLUMNS)
+    .in('status', ['suggested', 'open'])
+    .gte('departs_at', nowIso)
+    .lte('departs_at', horizonIso);
+  if (!womenOnlyEligible) {
+    query = query.eq('women_only', false);
+  }
+  return query;
+}
 
 /**
  * `supabase.channel(topic)` hands back the existing channel. Adding a
@@ -263,36 +304,98 @@ export const aiService = {
 
   async fetchSuggestedForYouPools(
     userId: string | null | undefined,
-    womenOnlyEligible: boolean,
     limit: number = 3
   ): Promise<{ pools: SuggestedPoolCardItem[]; error: string | null }> {
     try {
       const now = new Date();
       const nowIso = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
       const horizonIso = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
-      let query = supabase
-        .from('pools')
-        .select(
-          'id, origin_name, destination_name, destination_latitude, destination_longitude, departs_at, window_start, window_end, total_seats, seats_taken, estimated_fare_min, estimated_total_fare_paise, status, origin_kind, women_only, hotspot_id, direction'
-        )
-        .in('status', ['suggested', 'open'])
-        .in('origin_kind', ['system_suggested', 'system_matched'])
-        .gte('departs_at', nowIso)
-        .lte('departs_at', horizonIso)
+
+      let womenOnlyEligible = false;
+      if (userId) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('women_only_eligible')
+          .eq('id', userId)
+          .maybeSingle();
+        womenOnlyEligible = Boolean(
+          (profile as { women_only_eligible?: boolean } | null)?.women_only_eligible
+        );
+      }
+
+      let intents: RiderIntent[] = [];
+      if (userId) {
+        const recentIso = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
+        const { data: intentRows } = await supabase
+          .from('ride_requests')
+          .select(
+            'hotspot_id, direction, destination_name, destination_latitude, destination_longitude, preferred_departure, status, created_at'
+          )
+          .eq('user_id', userId)
+          .gte('created_at', recentIso)
+          .in('status', ['open', 'proposed', 'matched', 'cancelled'])
+          .order('created_at', { ascending: false })
+          .limit(8);
+        intents = ((intentRows || []) as {
+          hotspot_id: string | null;
+          direction: Direction;
+          destination_name: string;
+          destination_latitude: number;
+          destination_longitude: number;
+          preferred_departure: string | null;
+          status: string;
+        }[]).map((row) => ({
+          hotspotId: row.hotspot_id,
+          direction: row.direction,
+          destinationName: row.destination_name,
+          destinationLatitude: row.destination_latitude,
+          destinationLongitude: row.destination_longitude,
+          preferredDeparture: row.preferred_departure,
+          status: row.status,
+        }));
+      }
+
+      const placeFilters = [
+        'destination_name.ilike.%Terminal 3%',
+        'destination_name.ilike.%Cyber Hub%',
+        'destination_name.ilike.%HUDA City Centre%',
+        'destination_name.ilike.%New Delhi Railway%',
+        'destination_name.ilike.%Millennium City Centre%',
+        'origin_name.ilike.%Terminal 3%',
+        'origin_name.ilike.%Cyber Hub%',
+        'origin_name.ilike.%New Delhi Railway%',
+      ];
+      for (const intent of intents) {
+        const token = distinctivePlaceToken(intent.destinationName);
+        if (!token) continue;
+        placeFilters.push(`destination_name.ilike.%${token}%`, `origin_name.ilike.%${token}%`);
+      }
+
+      const soonQuery = suggestedPoolQuery(nowIso, horizonIso, womenOnlyEligible)
         .order('departs_at', { ascending: true })
         .limit(60);
-
-      if (!womenOnlyEligible) {
-        query = query.eq('women_only', false);
+      const namedQuery = suggestedPoolQuery(nowIso, horizonIso, womenOnlyEligible)
+        .or(placeFilters.join(','))
+        .limit(40);
+      const [soonRes, namedRes] = await Promise.all([soonQuery, namedQuery]);
+      if (soonRes.error) {
+        return { pools: [], error: soonRes.error.message };
       }
 
-      const { data, error } = await query;
-      if (error) {
-        return { pools: [], error: error.message };
+      const merged = new Map<string, RawPoolRow>();
+      for (const row of (soonRes.data || []) as unknown as RawPoolRow[]) {
+        merged.set(row.id, row);
+      }
+      if (!namedRes.error) {
+        for (const row of (namedRes.data || []) as unknown as RawPoolRow[]) {
+          merged.set(row.id, row);
+        }
       }
 
-      const rows = ((data || []) as unknown as RawPoolRow[]).filter(
-        (p) => p.seats_taken < p.total_seats
+      const rows = [...merged.values()].filter(
+        (p) =>
+          p.seats_taken < p.total_seats &&
+          (p.origin_kind !== 'user_created' || p.status === 'open')
       );
 
       if (userId && rows.length > 0) {
@@ -305,113 +408,50 @@ export const aiService = {
         rows.splice(0, rows.length, ...rows.filter((p) => !memberPoolIds.has(p.id)));
       }
 
-      // Personalize forecast pools using the rider's own recent and active requests.
-      // If the rider has no request history, keep a diverse, soonest-first fallback feed.
-      let intentRows: {
-        hotspot_id: string | null;
-        direction: Direction;
-        destination_name: string;
-        destination_latitude: number;
-        destination_longitude: number;
-      }[] = [];
-      if (userId) {
-        const recentIso = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
-        const { data: intents } = await supabase
-          .from('ride_requests')
-          .select(
-            'hotspot_id, direction, destination_name, destination_latitude, destination_longitude'
-          )
-          .eq('user_id', userId)
-          .gte('created_at', recentIso)
-          .in('status', ['open', 'proposed', 'matched', 'cancelled']);
-        intentRows = (intents || []) as typeof intentRows;
-      }
+      const candidates: SuggestionCandidate[] = rows.map((p) => ({
+        id: p.id,
+        originName: p.origin_name,
+        destinationName: p.destination_name,
+        originLatitude: p.origin_latitude,
+        originLongitude: p.origin_longitude,
+        destinationLatitude: p.destination_latitude,
+        destinationLongitude: p.destination_longitude,
+        departsAt: p.departs_at,
+        windowStart: p.window_start,
+        windowEnd: p.window_end,
+        totalSeats: p.total_seats,
+        seatsTaken: p.seats_taken,
+        estimatedFareMin: p.estimated_fare_min,
+        estimatedTotalFarePaise: p.estimated_total_fare_paise,
+        status: p.status,
+        originKind: p.origin_kind,
+        womenOnly: p.women_only,
+        hotspotId: p.hotspot_id,
+        direction: p.direction,
+      }));
 
-      const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-      const intentKeys = new Set(intentRows.map((r) => `${r.hotspot_id || ''}:${r.direction}`));
-      const intentDestinations = new Set(intentRows.map((r) => normalize(r.destination_name)));
-      const scored = rows
-        .map((p) => {
-          const sameDirection = intentRows.some(
-            (intent) => intent.direction === (p.direction || 'other')
-          );
-          const exactRoute =
-            p.hotspot_id && intentKeys.has(`${p.hotspot_id}:${p.direction || 'other'}`);
-          const destinationMatch =
-            sameDirection && intentDestinations.has(normalize(p.destination_name));
-          const nearestIntentKm = intentRows.reduce((nearest, intent) => {
-            if (intent.direction !== (p.direction || 'other')) return nearest;
-            return Math.min(
-              nearest,
-              distanceKm(
-                { latitude: p.destination_latitude, longitude: p.destination_longitude },
-                { latitude: intent.destination_latitude, longitude: intent.destination_longitude }
-              )
-            );
-          }, Number.POSITIVE_INFINITY);
-          const nearbyRoute = nearestIntentKm <= 5;
-          const minutesAway = Math.max(
-            0,
-            (new Date(p.departs_at).getTime() - now.getTime()) / 60000
-          );
-          const relevance = exactRoute
-            ? 120
-            : destinationMatch
-              ? 100
-              : nearbyRoute
-                ? 85 - nearestIntentKm * 5
-                : 0;
-          return {
-            pool: p,
-            score: relevance - minutesAway / 120,
-            matchReason:
-              relevance > 0
-                ? exactRoute || destinationMatch
-                  ? 'Matches your recent route'
-                  : 'Near a destination you recently requested'
-                : p.origin_kind === 'system_matched'
-                  ? 'Matched from active ride requests'
-                  : 'Forecasted campus demand',
-          };
-        })
-        .sort((a, b) => b.score - a.score || a.pool.departs_at.localeCompare(b.pool.departs_at));
-
-      const seenDestinations = new Set<string>();
-      const seenHotspots = new Set<string>();
-      const mapped = scored
-        .filter(({ pool }) => {
-          const destination = normalize(pool.destination_name);
-          if (
-            seenDestinations.has(destination) ||
-            (pool.hotspot_id !== null && seenHotspots.has(pool.hotspot_id))
-          )
-            return false;
-          seenDestinations.add(destination);
-          if (pool.hotspot_id) seenHotspots.add(pool.hotspot_id);
-          return true;
-        })
-        .slice(0, limit)
-        .map(({ pool: p, matchReason }) => {
-          const totalPaise = p.estimated_total_fare_paise ?? p.estimated_fare_min;
-          const denom = Math.max(2, p.seats_taken + 1);
-          return {
-            id: p.id,
-            originName: p.origin_name,
-            destinationName: p.destination_name,
-            departsAt: p.departs_at,
-            windowStart: p.window_start,
-            windowEnd: p.window_end,
-            totalSeats: p.total_seats,
-            seatsTaken: p.seats_taken,
-            seatsLeft: Math.max(0, p.total_seats - p.seats_taken),
-            estimatedTotalFarePaise: totalPaise,
-            estimatedSharePaise: Math.round(totalPaise / denom),
-            status: p.status,
-            originKind: p.origin_kind,
-            womenOnly: p.women_only,
-            matchReason,
-          };
-        });
+      const mapped = rankSuggestions(candidates, intents, now, limit).map(({ pool: p, matchReason, headline }) => {
+        const totalPaise = p.estimatedTotalFarePaise ?? p.estimatedFareMin;
+        const denom = Math.max(2, p.seatsTaken + 1);
+        return {
+          id: p.id,
+          originName: p.originName,
+          destinationName: p.destinationName,
+          departsAt: p.departsAt,
+          windowStart: p.windowStart,
+          windowEnd: p.windowEnd,
+          totalSeats: p.totalSeats,
+          seatsTaken: p.seatsTaken,
+          seatsLeft: Math.max(0, p.totalSeats - p.seatsTaken),
+          estimatedTotalFarePaise: totalPaise,
+          estimatedSharePaise: Math.round(totalPaise / denom),
+          status: p.status,
+          originKind: p.originKind,
+          womenOnly: p.womenOnly,
+          matchReason,
+          headline,
+        };
+      });
 
       return { pools: mapped, error: null };
     } catch (err) {
