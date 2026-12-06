@@ -1,316 +1,132 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   Easing,
-  useAnimatedStyle,
+  useAnimatedProps,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { colors, typography } from '../../theme/tokens';
+import { colors } from '../../theme/tokens';
 
 export type SplashMotion = 'full' | 'reduced';
 
-const CAB_W = 42;
-const CAB_H = 24;
-const ROAD_TOP = 102;
-const ROAD_HEIGHT = 16;
-const CITY_GAP = 86;
-const DRIVE_MS = 1700;
+const LINE = 'rgba(244, 243, 237, 0.92)';
+const LINE_SOFT = 'rgba(244, 243, 237, 0.4)';
+const STROKE = 1.25;
+const ROAD_START = 16;
+const ROAD_END = 324;
+const GROUND_Y = 224;
+const CAB_LENGTH = 114;
+const WHEEL_BOTTOM = 37;
 
-function CabGlyph() {
+const AnimatedG = Animated.createAnimatedComponent(G);
+
+const stroke = {
+  fill: 'none' as const,
+  stroke: LINE,
+  strokeWidth: STROKE,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+const cabStroke = {
+  fill: 'none' as const,
+  stroke: colors.lime,
+  strokeWidth: STROKE,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+function Skyline() {
   return (
-    <View style={styles.cab}>
-      <View style={styles.cabRoof} />
-      <View style={styles.cabBody}>
-        <View style={styles.cabWindow} />
-        <View style={styles.cabWindow} />
-      </View>
-      <View style={styles.cabNose}>
-        <View style={styles.headlight} />
-      </View>
-      <View style={[styles.wheel, styles.wheelRear]} />
-      <View style={[styles.wheel, styles.wheelFront]} />
-    </View>
+    <>
+      <Line x1="36" y1="78" x2="58" y2="78" stroke={LINE_SOFT} strokeWidth={STROKE} strokeLinecap="round" />
+      <Line x1="286" y1="96" x2="308" y2="96" stroke={LINE_SOFT} strokeWidth={STROKE} strokeLinecap="round" />
+
+      <Rect x="34" y="140" width="52" height="84" rx="1" {...stroke} />
+      <Path d="M50 224 V192 Q60 180 70 192 V224" {...stroke} />
+
+      <Rect x="102" y="84" width="62" height="140" {...stroke} />
+      <Rect x="114" y="102" width="14" height="18" {...stroke} />
+      <Rect x="136" y="102" width="14" height="18" {...stroke} />
+      <Rect x="114" y="132" width="14" height="18" {...stroke} />
+      <Rect x="136" y="132" width="14" height="18" {...stroke} />
+
+      <Path d="M184 146 L220 112 L256 146 V224 H184 Z" {...stroke} />
+      <Rect x="206" y="178" width="18" height="46" {...stroke} />
+
+      <Line x1="300" y1="224" x2="300" y2="186" {...stroke} />
+      <Circle cx="300" cy="172" r="14" {...stroke} />
+
+      <Line x1={ROAD_START} y1={GROUND_Y} x2={ROAD_END} y2={GROUND_Y} {...stroke} />
+    </>
+  );
+}
+
+function Cab() {
+  return (
+    <>
+      <Path
+        d="M2 26 L2 20 L12 16 L26 15 L38 5 H72 L86 15 L100 18 L110 24 L112 26 L100 26 L76 26 L38 26 L14 26 Z"
+        {...cabStroke}
+      />
+      <Path d="M44 14 L52 8 H66 L74 14" {...cabStroke} />
+      <Circle cx="24" cy="30" r="7" {...cabStroke} />
+      <Circle cx="24" cy="30" r="2" {...cabStroke} />
+      <Circle cx="88" cy="30" r="7" {...cabStroke} />
+      <Circle cx="88" cy="30" r="2" {...cabStroke} />
+    </>
   );
 }
 
 export function CampusRide({ motion }: { motion: SplashMotion }) {
-  const sceneWidth = useSharedValue(280);
   const drive = useSharedValue(motion === 'reduced' ? 1 : 0);
-  const cabOpacity = useSharedValue(motion === 'reduced' ? 1 : 0);
-  const sceneOpacity = useSharedValue(motion === 'reduced' ? 1 : 0);
 
   useEffect(() => {
     if (motion === 'reduced') {
-      sceneOpacity.value = 1;
-      cabOpacity.value = 1;
       drive.value = 1;
       return;
     }
 
-    sceneOpacity.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
-    cabOpacity.value = withDelay(280, withTiming(1, { duration: 280 }));
     drive.value = withDelay(
-      360,
-      withTiming(1, { duration: DRIVE_MS, easing: Easing.inOut(Easing.cubic) })
+      400,
+      withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.cubic) })
     );
 
-    return () => {
-      cancelAnimation(sceneOpacity);
-      cancelAnimation(cabOpacity);
-      cancelAnimation(drive);
-    };
-  }, [cabOpacity, drive, motion, sceneOpacity]);
+    return () => cancelAnimation(drive);
+  }, [drive, motion]);
 
-  const sceneStyle = useAnimatedStyle(() => ({
-    opacity: sceneOpacity.value,
-  }));
-
-  const cabStyle = useAnimatedStyle(() => {
-    const start = -CAB_W * 0.35;
-    const end = Math.max(start + 24, sceneWidth.value - CITY_GAP - CAB_W);
+  const cabProps = useAnimatedProps(() => {
+    const start = ROAD_START - 8;
+    const end = ROAD_END - CAB_LENGTH;
+    const x = start + (end - start) * drive.value;
     return {
-      opacity: cabOpacity.value,
-      left: start + (end - start) * drive.value,
-      top: ROAD_TOP + ROAD_HEIGHT / 2 - CAB_H / 2,
+      transform: [{ translateX: x }, { translateY: GROUND_Y - WHEEL_BOTTOM }],
     };
   });
 
   return (
-    <Animated.View
-      style={[styles.scene, sceneStyle]}
-      accessibilityLabel="Cab driving across campus toward the city"
-      onLayout={(event) => {
-        sceneWidth.value = event.nativeEvent.layout.width;
-      }}
+    <View
+      style={styles.scene}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     >
-      <View style={styles.campusRow}>
-        <View style={styles.academic}>
-          <View style={styles.windows}>
-            <View style={styles.window} />
-            <View style={styles.window} />
-            <View style={styles.window} />
-            <View style={styles.window} />
-          </View>
-        </View>
-        <View style={styles.treeLeft} />
-        <View style={styles.hostel}>
-          <Text style={styles.hostelName} maxFontSizeMultiplier={1.15}>
-            Hostel
-          </Text>
-        </View>
-      </View>
-      <View style={styles.treeRight} />
-      <View style={styles.road} />
-      <View style={styles.pillarLeft} />
-      <View style={styles.pillarRight} />
-      <Text style={styles.gateLabel} maxFontSizeMultiplier={1.15}>
-        Main Gate
-      </Text>
-      <View style={styles.citySign}>
-        <Text style={styles.cityText} maxFontSizeMultiplier={1.15}>
-          Gurugram
-        </Text>
-      </View>
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[styles.cabSlot, cabStyle]}
-      >
-        <CabGlyph />
-      </Animated.View>
-    </Animated.View>
+      <Svg width="100%" height="100%" viewBox="0 0 340 250" preserveAspectRatio="xMidYMid meet">
+        <Skyline />
+        <AnimatedG animatedProps={cabProps}>
+          <Cab />
+        </AnimatedG>
+      </Svg>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   scene: {
     width: '100%',
-    height: 176,
-    marginTop: 8,
-  },
-  campusRow: {
-    position: 'absolute',
-    top: 16,
-    left: 12,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-  },
-  academic: {
-    flex: 1.3,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  windows: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  window: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-    backgroundColor: colors.pine,
-  },
-  hostel: {
-    flex: 1,
-    height: 34,
-    marginLeft: 10,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hostelName: {
-    fontFamily: typography.caption.fontFamily,
-    fontSize: 12,
-    color: colors.pine,
-  },
-  treeLeft: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginLeft: 10,
-    marginBottom: 4,
-    backgroundColor: '#3C7A68',
-  },
-  treeRight: {
-    position: 'absolute',
-    top: 28,
-    right: 18,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#3C7A68',
-  },
-  road: {
-    position: 'absolute',
-    left: 0,
-    right: CITY_GAP - 8,
-    top: ROAD_TOP,
-    height: ROAD_HEIGHT,
-    borderRadius: ROAD_HEIGHT / 2,
-    backgroundColor: colors.lime,
-  },
-  pillarLeft: {
-    position: 'absolute',
-    top: ROAD_TOP - 8,
-    left: 18,
-    width: 7,
-    height: 32,
-    borderRadius: 2,
-    backgroundColor: colors.background,
-  },
-  pillarRight: {
-    position: 'absolute',
-    top: ROAD_TOP - 8,
-    left: 36,
-    width: 7,
-    height: 32,
-    borderRadius: 2,
-    backgroundColor: colors.background,
-  },
-  gateLabel: {
-    position: 'absolute',
-    left: 8,
-    top: ROAD_TOP + ROAD_HEIGHT + 10,
-    fontFamily: typography.caption.fontFamily,
-    fontSize: 12,
-    color: 'rgba(244, 243, 237, 0.82)',
-  },
-  citySign: {
-    position: 'absolute',
-    right: 0,
-    top: ROAD_TOP - 6,
-    backgroundColor: colors.background,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  cityText: {
-    fontFamily: typography.caption.fontFamily,
-    fontSize: 11,
-    color: colors.pine,
-  },
-  cabSlot: {
-    position: 'absolute',
-    width: CAB_W,
-    height: CAB_H,
-    zIndex: 4,
-  },
-  cab: {
-    width: CAB_W,
-    height: CAB_H,
-  },
-  cabRoof: {
-    position: 'absolute',
-    top: 1,
-    left: 9,
-    width: 18,
-    height: 8,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 5,
-    backgroundColor: colors.background,
-  },
-  cabBody: {
-    position: 'absolute',
-    top: 7,
-    left: 1,
-    width: 34,
-    height: 10,
-    borderRadius: 4,
-    backgroundColor: colors.background,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingRight: 6,
-    gap: 2,
-  },
-  cabWindow: {
-    width: 5,
-    height: 5,
-    borderRadius: 1,
-    backgroundColor: colors.pine,
-  },
-  cabNose: {
-    position: 'absolute',
-    top: 8,
-    left: 32,
-    width: 8,
-    height: 8,
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 3,
-    backgroundColor: colors.pine,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  headlight: {
-    width: 2,
-    height: 3,
-    borderRadius: 1,
-    backgroundColor: colors.lime,
-    marginRight: 1,
-  },
-  wheel: {
-    position: 'absolute',
-    top: 14,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.pine,
-    borderWidth: 1.5,
-    borderColor: colors.background,
-  },
-  wheelRear: {
-    left: 6,
-  },
-  wheelFront: {
-    left: 24,
+    height: 260,
   },
 });

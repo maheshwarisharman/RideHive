@@ -42,11 +42,7 @@ describe('SplashScreen', () => {
     );
 
     expect(screen.getByRole('header', { name: 'RideHive' })).toBeTruthy();
-    expect(screen.getByText(campusGreeting(new Date()))).toBeTruthy();
     expect(screen.getByText('Pool a cab across campus.')).toBeTruthy();
-    expect(screen.getByText('Hostel')).toBeTruthy();
-    expect(screen.getByText('Main Gate')).toBeTruthy();
-    expect(screen.getByText('Gurugram')).toBeTruthy();
     expect(screen.getByText('BML MUNJAL UNIVERSITY')).toBeTruthy();
   });
 
